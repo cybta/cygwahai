@@ -17,6 +17,19 @@ His name is **Cygwah**. Call him "Don Cygwah" and he plays along as a mafia don.
 Close the KoboldCpp window to stop the AI. The minimized **Cygwah ears** window
 (speech, files and docs) can be left open; the next start replaces it.
 
+## Chats, memory and names
+
+- **Chats are saved on the PC** in `chats\` (one file each), so the PC and your phone
+  see the same chats and clearing the browser loses nothing. A deleted chat moves to
+  `chats\deleted\`. The browser keeps a copy and syncs every 20 seconds.
+- **Memory:** lasting facts about you go in `memory.md` (one per line). He adds one by
+  ending a reply with a ```` ```remember ```` block; it's saved right away and shown
+  under the reply with **Forget**. Edit the list in ⚙ Settings → Memory.
+- He calls you **Don Charo** (`USER_NAME` in `ui/app.js`), and he's Cygwah (`AI_NAME`).
+- Mistakes the self-check catches in normal chats are added to `notebook\mistakes.md`
+  too, and his recent mistakes are shown to him in Coder and Web Dev.
+- `chats\` and `memory.md` are in `.gitignore`.
+
 ## The two models
 
 Only one runs at a time: the GPU (GTX 970, 4 GB) and RAM fit one.
@@ -31,8 +44,16 @@ Only one runs at a time: the GPU (GTX 970, 4 GB) and RAM fit one.
 | Memory | ~3.7 GB of video memory | ~2.3 GB video memory + **~16 GB RAM** |
 | Context ("memory" of the chat) | 4,096 tokens (~3,000 words) | 8,192 tokens |
 
-`start-coder.bat` just runs `start.bat coder`; all settings are in `start.bat`.
-Close big programs before starting the coding model: it leaves ~5 GB of RAM free.
+**Switch models in the page:** click the model name at the top and pick the other one
+(about 25 to 60 seconds; the dot turns green when it's ready). `start.bat` starts the
+everyday model, `start-coder.bat` the coding one. Running either again replaces the
+running Cygwah, so there's no need to close windows first.
+
+The model options live in **`profiles\everyday.kcpps`** and **`profiles\coder.kcpps`**
+(KoboldCpp settings files, made with `koboldcpp.exe <options> --exportconfig <file>`).
+Both make KoboldCpp listen on this PC only (`--host 127.0.0.1`); before that it was
+reachable from the whole network. Close big programs before switching to the coding
+model: it leaves ~5 GB of RAM free.
 
 ## What it can do
 
@@ -104,6 +125,41 @@ files and tried to write them with `echo`. Its 4,096-token memory also fills up 
 Dev servers he starts stop when the ears window closes normally; if you kill it,
 check for a leftover `node` process.
 
+## Code that checks itself (Phase 3)
+
+- JavaScript/TypeScript code blocks in replies have **▶ Run**; HTML blocks have
+  **👁 Preview** (a sealed frame: its scripts run, but it can't reach the page or the PC).
+- In **Coder** and **Web Dev**, he runs his own code after each reply. If it fails, he
+  gets the error and fixes it, up to 2 rounds per message. Code that needs a browser
+  (`document`, React) or npm packages is skipped. Turn off in ⚙ Settings → Code checking.
+- Code runs in a sandbox (`bridge/sandbox.py`): Node 22's permission mode locks it
+  into a temporary folder, so it can't read or change your files or start programs
+  (tested), with a 10-second limit. It can still use the network.
+
+## Study mode (Phase 4)
+
+Type **"study web for 3 hours"** (or "learn TypeScript for 45 minutes", "study css
+for 1 hour"). A card shows the topic, time left, results and **Stop studying**; he
+stops by himself when the time is up and writes a report. It runs in the ears server,
+so it keeps going with the page closed (reopen the chat to see the card).
+
+Each lesson: pick the topic he knows least → read the docs → write the lesson and an
+exercise with a self-testing solution → run it in the sandbox → fix it (up to 3 tries) →
+save it. Only lessons whose checks pass count as **verified**. HTML, CSS and Tailwind
+lessons are saved as notes ("not tested"): running code can't check how a page looks.
+
+Everything goes to **`notebook\`** (in `.gitignore`; remove that line to keep it in git):
+`syllabus.json` (what to study: edit it), `lessons\*.md` (one readable file per
+lesson), `mistakes.md` (the reason for each failure, shown to him in later sessions),
+`progress.json`, `reports\*.md`. In Web Dev and Coder, a verified lesson that matches
+your question is given to him first, before the docs (📚 Notebook: …). To make him
+forget a lesson, delete its file and `notebook\notebook.db`.
+
+In testing: 10 minutes of TypeScript on the coding model gave 7 lessons, all 7
+verified (2 after fixing their own failing checks). Use the coding model for studying;
+the PC is busy (GPU and CPU) the whole time. He still doesn't change his model:
+the notebook is what makes him better next time.
+
 ## Using Cygwah from a phone or another PC at home
 
 Set in **`config.json`** (not in git: it holds the password; `config.example.json`
@@ -168,6 +224,16 @@ environment and its Whisper weights.
 | `ui/actions.js` | Actions: approval cards, diffs, live command output, the step loop |
 | `bridge/actions.py` | Workspace-locked files and commands, backups, the action key |
 | `bridge/network.py` | Home-network access: allowed MACs, password, lockout |
+| `bridge/sandbox.py` | Runs JS/TS snippets locked into a temporary folder |
+| `bridge/study.py` | Study mode: the lesson loop, time limit, report |
+| `bridge/notebook.py` | The notebook: lessons, mistakes, progress, its search index |
+| `ui/runner.js` | ▶ Run / 👁 Preview, and the self-check after replies |
+| `ui/study.js` | Starting study mode from a message, the progress card |
+| `ui/memory.js` | Memory: ```remember blocks, the Settings editor, mistakes in prompts |
+| `ui/sync.js` | Keeps the browser's chats in step with `chats\` on the PC |
+| `ui/models.js` | The model switch behind the model name at the top |
+| `bridge/store.py` | Chats and memory on the PC |
+| `profiles/*.kcpps` | KoboldCpp settings for each model (admin mode switches between them) |
 | `config.json` | Your settings (network access). Not in git; see `config.example.json` |
 | `ui/attach.js` | Attachments: reading, shrinking images, fitting them in memory |
 | `ui/voice.js` | Microphone recording and silence detection |
@@ -232,12 +298,12 @@ Or run `docs\fetch_docs.py` then `docs\build_index.py` with
 |---|---|---|
 | 1 | Web Dev personality + coding model | ✅ Done |
 | 2 | Offline docs library + lookup | ✅ Done |
-| 3 | Code runner: he runs and fixes his own code. **Actions** (above) is the first part | 🟡 Started |
-| 4 | Study mode: "study web for 3 hours", writes verified lessons to `notebook/`, stops, reports | Planned |
+| 3 | Code runner: Actions, ▶ Run / Preview, self-check and fix after replies | ✅ Done |
+| 4 | Study mode: "study web for 3 hours", verified lessons in `notebook/`, stops, reports | ✅ Done |
 | 5 | Optional fine-tuning on a rented GPU, using the notebook as training data | Maybe |
 
-What he learns in study mode will be saved in `notebook/` as readable lesson
-files you can check, edit or delete, and searched alongside the docs.
+What he learns in study mode is saved in `notebook/` as readable lesson files you
+can check, edit or delete, and searched alongside the docs (see Study mode above).
 
 ## Licences of what's downloaded
 

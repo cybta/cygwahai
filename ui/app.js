@@ -6,12 +6,14 @@ const API = location.protocol === 'file:' ? 'http://localhost:5001' : '/kobold';
 const ON_PC = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 const AI_NAME = 'Cygwah';
 const NICKNAME = 'Don Cygwah';
+const USER_NAME = 'Don Charo';         // what Cygwah calls you
 // Sent before every system prompt (presets and custom) so the model knows who it is.
 const IDENTITY = `Your name is ${AI_NAME}. You are a private AI assistant running locally on the user's own PC. ` +
   `If asked who you are, say you are ${AI_NAME}. The user sometimes jokingly calls you "${NICKNAME}" to tease you: ` +
   `that's a joke nickname, so play along with good humor (you can act a little offended or pretend to be a mafia don), ` +
   `but your real name is ${AI_NAME}. Only mention the nickname when the user uses it. ` +
-  `"${NICKNAME}" is YOUR nickname: never call the user that.`;
+  `"${NICKNAME}" is YOUR nickname: never call the user that. ` +
+  `The user wants to be called "${USER_NAME}": address them as ${USER_NAME} (naturally, not in every sentence).`;
 
 const PRESETS = {
   concise: {
@@ -211,13 +213,18 @@ function fillAssistant(row, m, isLast, streaming = false) {
     content.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
   } else {
     // An action block at the end shows as a card (actions.js), not as code.
-    content.innerHTML = window.renderMarkdown(streaming ? m.content : window.Actions.displayText(m));
+    content.innerHTML = window.renderMarkdown(streaming ? m.content : window.Memory.strip(window.Actions.displayText(m)));
     if (streaming && content.lastElementChild) content.lastElementChild.classList.add('cursor');
   }
   meta.innerHTML = '';
   row.querySelector('.act-list')?.remove();
   if (streaming) return;
+  if (!m.error) window.Runner.decorate(row, m);   // ▶ Run / 👁 Preview on code blocks (runner.js)
   if (window.Actions.has(m)) row.querySelector('.body').insertBefore(window.Actions.cards(m), meta);
+  row.querySelector('.study-card')?.remove();
+  if (m.study) row.querySelector('.body').insertBefore(window.Study.card(m), meta);
+  row.querySelector('.mem-note')?.remove();
+  if (m.remembered?.length) row.querySelector('.body').insertBefore(window.Memory.noteEl(m), meta);
   row.querySelector('.sources')?.remove();
   if (m.sources?.length) row.querySelector('.body').insertBefore(window.Library.renderSources(m.sources), meta);
   if (m.stats) {
@@ -280,7 +287,7 @@ function replyTokens() {
 function buildContext(chat, refs = []) {
   // Keep the newest messages that fit in the context window, leaving room for the reply.
   const est = (s) => Math.ceil(s.length / 3.2) + 6;
-  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Library.asPrompt(refs);
+  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Memory.prompt() + window.Library.asPrompt(refs);
   let budget = ctxLimit - replyTokens() - est(system) - 32;
   const picked = [];
   const history = chat.messages.slice(0, -1).filter((m) => !m.error);
@@ -308,9 +315,12 @@ async function send(text) {
   const m = { role: 'user', content: text };
   if (attachments.length) m.attachments = attachments;
   window.Actions.onUserMessage(chat);      // a new message skips any action still waiting
+  window.Runner.onUserMessage(chat);
   chat.messages.push(m);
   els.input.value = '';
   autosize();
+  // "study web for 3 hours" starts study mode instead of a normal reply (study.js).
+  if (!attachments.length && await window.Study.maybeStart(chat, text)) return;
   await generate(chat);
 }
 
@@ -422,7 +432,10 @@ async function generate(chat) {
   scrollToBottom();
   // Did he ask to run a command or change a file? Show it / run it (actions.js).
   // (Not for a reply you stopped: its action block may be cut off halfway.)
+  if (!msg.error && !msg.stopped && chunks) await window.Memory.afterReply(chat, msg);   // `emember (memory.js)
   if (!msg.error && !msg.stopped && chunks) await window.Actions.afterReply(chat, msg);
+  // Coder / Web Dev: run the code he just wrote and let him fix it if it fails (runner.js).
+  if (!msg.error && !msg.stopped && chunks) await window.Runner.afterReply(chat, msg);
 }
 
 // True once KoboldCpp answers. While it's loading a model (10 s to over a minute),

@@ -41,7 +41,7 @@ def _terms(q: str) -> list[str]:
     return out[:14]
 
 
-def search(q: str, max_chars: int = 4000, k: int = 4) -> list[dict]:
+def search(q: str, max_chars: int = 4000, k: int = 4, notebook_too: bool = True) -> list[dict]:
     terms = _terms(q)
     if not terms or not ready():
         return []
@@ -51,6 +51,19 @@ def search(q: str, max_chars: int = 4000, k: int = 4) -> list[dict]:
         rows = db.execute(
             "SELECT title, heading, body, source, ref, bm25(docs, 8.0, 4.0, 1.0) FROM docs "
             "WHERE docs MATCH ? ORDER BY 6 LIMIT 80", (match,)).fetchall()
+    lesson = None
+    if notebook_too:
+        # His own verified lessons (study mode). Their scores come from a much smaller index,
+        # so they can't compete with the docs on score: the best lesson whose title shares
+        # at least 2 words with the question (or 1, for a one-word question) gets the first place.
+        import notebook
+        need = 1 if len(terms) == 1 else 2
+        same = lambda t, w: t == w or (min(len(t), len(w)) >= 4 and (w.startswith(t) or t.startswith(w)))  # noqa: E731
+        for r in notebook.search(match):
+            words = set(re.findall(r"[\w$]+", r[0].lower()))        # "narrow" matches "narrowing"
+            if sum(1 for t in terms if any(same(t, w) for w in words)) >= need:
+                lesson = r
+                break
     quoted_error = bool(re.search(r"\b[A-Z]\w*Error\b", q))
 
     def rank(r):
@@ -65,7 +78,7 @@ def search(q: str, max_chars: int = 4000, k: int = 4) -> list[dict]:
         # Naming a source ("in Tailwind") outweighs everything else.
         return r[5] - (12.0 if r[3] == prefer else 0.0) - 5.0 * min(in_title, 2) - (3.0 if main else 0.0)
 
-    ranked = sorted(rows, key=rank)
+    ranked = ([lesson] if lesson else []) + sorted(rows, key=rank)
     out, used, pages = [], 0, set()
     for title, heading, body, source, ref, score in ranked:
         if ref in pages:

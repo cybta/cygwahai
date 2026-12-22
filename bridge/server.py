@@ -41,6 +41,10 @@ import network  # noqa: E402  (bridge/network.py: allowed devices on the home ne
 import files  # noqa: E402  (bridge/files.py: documents and audio files)
 import library  # noqa: E402  (bridge/library.py: the offline docs library)
 import actions  # noqa: E402  (bridge/actions.py: files and commands in the workspace)
+import sandbox  # noqa: E402  (bridge/sandbox.py: runs code snippets in a locked box)
+import notebook  # noqa: E402  (bridge/notebook.py: what he learned in study mode)
+import study  # noqa: E402  (bridge/study.py: study mode)
+import store  # noqa: E402  (bridge/store.py: chats and memory on the PC)
 
 PORT = int(os.environ.get("CYGWAH_PORT", "5002"))   # override only for testing
 UI_DIR = os.path.join(LCLAI, "ui")
@@ -52,7 +56,8 @@ CPU_THREADS = 4             # leaves cores free for KoboldCpp
 KOBOLD = "http://127.0.0.1:5001"
 # The KoboldCpp paths the page uses; nothing else of KoboldCpp is reachable through here.
 KOBOLD_PATHS = {"api/v1/model", "api/extra/true_max_context_length", "api/extra/version",
-                "api/extra/perf", "api/extra/abort", "v1/chat/completions"}
+                "api/extra/perf", "api/extra/abort", "v1/chat/completions",
+                "api/admin/list_options", "api/admin/reload_config"}     # model switch: this PC only
 
 
 class Ears:
@@ -133,6 +138,8 @@ async def kobold(path: str, request: Request):
     import urllib.request
     if path not in KOBOLD_PATHS:
         raise HTTPException(404, "Not available.")
+    if path.startswith("api/admin/") and network.is_remote(request.client.host if request.client else ""):
+        raise HTTPException(403, "Switching models only works on the PC itself.")
     body = await request.body() if request.method == "POST" else None
     url = f"{KOBOLD}/{path}" + (f"?{request.url.query}" if request.url.query else "")
     req = urllib.request.Request(url, data=body, method=request.method,
@@ -297,6 +304,107 @@ async def act_delete(request: Request):
 @app.post("/api/actions/run")
 async def act_run(request: Request):
     return await _act(request, lambda cmd, cwd: actions.run(cmd, cwd or "."), "cmd", "cwd")
+
+
+@app.post("/api/actions/sandbox")
+async def act_sandbox(request: Request):
+    """Runs a JS/TS snippet in the locked box (bridge/sandbox.py): no approval needed."""
+    _act_guard(request)
+    body = await request.json()
+    return await run_in_thread(sandbox.run, str(body.get("code", ""))[:200_000], str(body.get("lang", "ts")))
+
+
+@app.post("/api/actions/study/start")
+async def study_start(request: Request):
+    """Study mode (bridge/study.py): he studies for `minutes`, then stops by himself."""
+    _act_guard(request)
+    body = await request.json()
+    return study.STUDY.start(float(body.get("minutes", 60)), [str(f) for f in body.get("focus", [])][:5])
+
+
+@app.get("/api/actions/study/status")
+def study_status(request: Request):
+    _token(request)
+    return study.STUDY.status()
+
+
+@app.post("/api/actions/study/stop")
+def study_stop(request: Request):
+    _act_guard(request)
+    return study.STUDY.stop()
+
+
+# ---------- Chats on the PC, memory, chat mistakes (bridge/store.py) ----------
+# Open to allowed network devices too: that's how the phone sees the same chats.
+async def _store(request: Request, fn, *args):
+    try:
+        return await run_in_thread(fn, *args)
+    except store.StoreError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.get("/api/chats")
+async def chats_list(request: Request):
+    return await _store(request, store.list_chats)
+
+
+@app.get("/api/chats/{chat_id}")
+async def chats_get(chat_id: str, request: Request):
+    return await _store(request, store.get_chat, chat_id)
+
+
+@app.put("/api/chats/{chat_id}")
+async def chats_put(chat_id: str, request: Request):
+    _guard(request)
+    return await _store(request, store.put_chat, chat_id, await request.json())
+
+
+@app.delete("/api/chats/{chat_id}")
+async def chats_delete(chat_id: str, request: Request):
+    _guard(request)
+    return await _store(request, store.delete_chat, chat_id)
+
+
+@app.get("/api/memory")
+def memory_get():
+    return {"text": store.memory_text(), "facts": store.memory_facts(), "file": store.MEMORY}
+
+
+@app.post("/api/memory")
+async def memory_post(request: Request):
+    """{"text": …} replaces the file (the Settings editor); {"remember": …} / {"forget": …} one fact."""
+    _guard(request)
+    body = await request.json()
+    if "remember" in body:
+        return await _store(request, store.remember, body["remember"])
+    if "forget" in body:
+        return await _store(request, store.forget, body["forget"])
+    return await _store(request, store.set_memory, str(body.get("text", ""))[:20000])
+
+
+@app.post("/api/notebook/mistake")
+async def chat_mistake(request: Request):
+    """A mistake he made and fixed in a normal chat (self-check): goes to notebook/mistakes.md."""
+    _guard(request)
+    body = await request.json()
+    notebook.ensure()
+    notebook.add_mistake({"area": "Chat", "topic": str(body.get("topic", "code"))[:80]}, str(body.get("text", ""))[:240])
+    return {"ok": True}
+
+
+@app.get("/api/notebook/mistakes")
+def chat_mistakes():
+    return {"items": notebook.recent_mistakes(6)}
+
+
+@app.get("/notebook/{kind}/{name}")
+def notebook_file(kind: str, name: str):
+    """A lesson or report from his notebook, to read in the browser."""
+    folder = {"lessons": notebook.LESSONS, "reports": notebook.REPORTS}.get(kind)
+    path = os.path.join(folder or "", os.path.basename(name))
+    if not folder or not name.endswith(".md") or not os.path.isfile(path):
+        raise HTTPException(404, "No such notebook page.")
+    return PlainTextResponse(open(path, encoding="utf-8").read(), media_type="text/plain; charset=utf-8")
 
 
 @app.get("/api/actions/job/{job_id}")

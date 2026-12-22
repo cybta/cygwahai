@@ -17,6 +17,16 @@ config.json
 # pypdf, installed into the bridge by setup.ps1
 bridge/vendor/
 
+# Your chats and what Cygwah remembers about you
+chats/
+memory.md
+
+# Cygwah's notebook (what he learned in study mode). Remove this line to keep it in git.
+notebook/
+
+# Temporary boxes for running code snippets
+sandbox/
+
 # Python cache
 __pycache__/
 *.pyc
