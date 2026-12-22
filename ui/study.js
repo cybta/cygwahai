@@ -7,8 +7,11 @@
 (function () {
   const INTENT = /\b(study|studying|learn|learning|practice|practise|train)\b/i;
   const DURATION = /(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/i;
-  const AREAS = { javascript: 'JavaScript', js: 'JavaScript', typescript: 'TypeScript', ts: 'TypeScript',
-    html: 'HTML', css: 'CSS', tailwind: 'Tailwind' };
+  const AREAS = { javascript: ['JavaScript'], js: ['JavaScript'], typescript: ['TypeScript'], ts: ['TypeScript'],
+    html: ['HTML'], css: ['CSS'], tailwind: ['Tailwind'], gdscript: ['GDScript'], godot: ['Godot', 'GDScript'] };
+  const ALL_WORDS = /^(web|webdev|everything|all|coding|programming|frontend|front-end|it|stuff|things)$/i;
+  const FILLER = /^(the|some|a|an|bit|more|about|me|my|your|of|and|on|in|with|next|up|again|hard|to|how)$/i;
+  const SUBJECTS = 'web (HTML, CSS, Tailwind, JavaScript, TypeScript) and Godot (GDScript and the engine)';
   let token = null, timer = null;
 
   function parse(text) {
@@ -17,8 +20,16 @@
     const d = DURATION.exec(t);
     if (!d) return null;
     const minutes = parseFloat(d[1].replace(',', '.')) * (/^h/i.test(d[2]) ? 60 : 1);
-    const words = t.toLowerCase().match(/\b(javascript|js|typescript|ts|html|css|tailwind)\b/g) || [];
-    return { minutes, focus: [...new Set(words.map((w) => AREAS[w]))] };   // none named ("web") = everything
+    const words = t.toLowerCase().match(/\b(javascript|js|typescript|ts|html|css|tailwind|gdscript|godot)\b/g) || [];
+    const focus = [...new Set(words.flatMap((w) => AREAS[w]))];       // none named ("web") = everything web
+    if (!focus.length) {
+      // "study python for 2 hours": a subject he has no docs or syllabus for. Say so, don't guess.
+      const subject = (/\b(?:study|studying|learn|learning|practice|practise|train)\s+(.+?)\s+for\b/i.exec(t)?.[1] || '')
+        .split(/\s+/).filter((w) => w && !FILLER.test(w) && !ALL_WORDS.test(w));
+      if (subject.length) return { minutes, unknown: subject.join(' ') };
+      return { minutes, focus: ['HTML', 'CSS', 'Tailwind', 'JavaScript', 'TypeScript'] };
+    }
+    return { minutes, focus };
   }
 
   async function api(path, body) {
@@ -39,7 +50,14 @@
   async function maybeStart(chat, text) {
     const p = parse(text);
     if (!p) return false;
-    const what = p.focus.length ? p.focus.join(', ') : 'web development (HTML, CSS, Tailwind, JavaScript, TypeScript)';
+    if (p.unknown) {
+      chat.messages.push({ role: 'assistant', content: `I can't study **${p.unknown}** yet: I have no docs or syllabus for it. I can study ${SUBJECTS}. ` +
+        'For example: "study godot for 1 hour" or "learn typescript for 30 minutes".' });
+      save();
+      renderMessages();
+      return true;
+    }
+    const what = p.focus.join(', ');
     const msg = { role: 'assistant', content: `📚 Studying **${what}** for **${fmt(p.minutes * 60)}**. I'll stop by myself when the time is up.`, study: { state: null } };
     chat.messages.push(msg);
     save();

@@ -160,6 +160,28 @@ verified (2 after fixing their own failing checks). Use the coding model for stu
 the PC is busy (GPU and CPU) the whole time. He still doesn't change his model:
 the notebook is what makes him better next time.
 
+## Godot
+
+- **Docs:** the Godot 4.8 docs (tutorials + class reference, 11,700 sections) are in
+  the library. Questions that mention Godot, GDScript, `@export`, CharacterBody2D… are
+  answered from them first. Refresh with `docs\fetch_docs.py godot` then `build_index.py`
+  (change `GODOT_VERSION` in `fetch_docs.py` when the game moves to a new Godot).
+- **Study:** "study godot for 2 hours" (or "learn gdscript for 30 minutes").
+  **GDScript** lessons (the language) are verified by running them in Godot 4.8
+  headless; **Godot** lessons (nodes, physics, UI…) are notes, since they need a running
+  game. A solution must use the feature it's about: an enum lesson without an `enum`
+  doesn't count (he once "fixed" one that way).
+- **▶ Run** works on GDScript code blocks that stand alone (`extends SceneTree`, work in
+  `_init()`, `quit()`), and those are self-checked in Coder and Web Dev.
+- **Safety:** Godot has no sandbox like Node's. Before running, scripts that use files,
+  programs, the network, `load()`, `call()` and similar are refused, and each run uses a
+  throwaway project folder. That blocks the obvious ways out, but it's a filter, not a
+  locked box. Godot is found at `%LOCALAPPDATA%\Programs\Godot\Godot_v4.8-stable_win64_console.exe`
+  (or set `CYGWAH_GODOT`).
+- In testing, 8 minutes of GDScript gave 6 lessons: 5 verified, 1 not.
+- Asking him to study a subject he has no docs for ("study python…") gets a reply
+  listing what he can study, instead of silently studying something else.
+
 ## Using Cygwah from a phone or another PC at home
 
 Set in **`config.json`** (not in git: it holds the password; `config.example.json`

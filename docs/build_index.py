@@ -26,7 +26,82 @@ SOURCES = {
     "mdn": ("MDN", "https://developer.mozilla.org/en-US/docs/Web/"),
     "typescript": ("TypeScript", "https://www.typescriptlang.org/docs/"),
     "tailwind": ("Tailwind", "https://tailwindcss.com/docs/"),
+    "godot": ("Godot", "https://docs.godotengine.org/en/4.8/"),
 }
+
+
+# ---------- Godot's reStructuredText -> the Markdown the rest of this file reads ----------
+RST_UNDERLINE = re.compile(r"^([=\-~^*#\"'`+.])\1{2,}\s*$")
+RST_DIRECTIVE = re.compile(r"^(\s*)\.\.\s+([\w-]+)::\s*(.*)$")
+RST_ROLE = re.compile(r":[\w-]+:`([^`<]*?)\s*(?:<[^>]*>)?`")
+
+
+def rst_to_md(text: str) -> tuple[str, str]:
+    """Returns (title, markdown). GDScript code is kept; C# and C++ examples are dropped."""
+    lines = text.replace("\t", "    ").splitlines()
+    out, title, i = [], "", 0
+    while i < len(lines):
+        line = lines[i]
+        nxt = lines[i + 1] if i + 1 < len(lines) else ""
+        # Heading: a text line underlined (and maybe overlined) with = - ~ ^ …
+        if line.strip() and RST_UNDERLINE.match(nxt) and len(nxt.strip()) >= len(line.strip()) - 1 \
+                and not RST_UNDERLINE.match(line):
+            heading = RST_ROLE.sub(r"\1", line.strip())
+            if out and out[-1].strip() and RST_UNDERLINE.match(out[-1]):
+                out.pop()                                       # its overline
+            if not title:
+                title = heading
+            else:
+                out.append(f"\n## {heading}\n")
+            i += 2
+            continue
+        d = RST_DIRECTIVE.match(line)
+        if d or line.rstrip().endswith("::") and not line.strip().startswith(".."):
+            indent = len(d.group(1)) if d else len(line) - len(line.lstrip())
+            kind, arg = (d.group(2), d.group(3).strip()) if d else ("literal", "gdscript")
+            j, block = i + 1, []
+            while j < len(lines) and (not lines[j].strip() or len(lines[j]) - len(lines[j].lstrip()) > indent):
+                block.append(lines[j])
+                j += 1
+            while block and not block[-1].strip():
+                block.pop()
+            body = [l for l in block if not l.strip().startswith(":")] if d else block   # drop directive options
+            pad = min((len(l) - len(l.lstrip()) for l in body if l.strip()), default=0)
+            body = "\n".join(l[pad:] for l in body).strip("\n")
+            lang = arg.split()[0].lower() if arg else ""
+            if not d:
+                out.append(line.rstrip()[:-1].rstrip() + (":" if line.rstrip()[:-2].strip() else ""))
+                if body:
+                    out.append(f"```gdscript\n{body}\n```")
+            elif kind in ("code-block", "code-tab", "code", "highlight") and lang not in ("csharp", "cs", "c#", "cpp", "c++", "c"):
+                if body:
+                    out.append(f"```{lang or 'gdscript'}\n{body}\n```")
+            elif kind in ("note", "warning", "tip", "important", "seealso", "caution", "danger", "attention"):
+                out.append(f"{kind.capitalize()}: {body}")
+            elif kind in ("tabs", "only", "container", "rst-class", "table", "list-table"):
+                out.extend(rst_to_md(body)[1].splitlines())         # their content is plain rst again
+            # image, figure, toctree, raw, video, labels…: dropped
+            i = j
+            continue
+        if line.strip().startswith(".. ") or line.strip() == "..":
+            i += 1                                              # comments and "_label:" targets
+            continue
+        if re.match(r"^\s*\+[-=+]+\+\s*$", line):
+            i += 1                                              # table borders
+            continue
+        line = re.sub(r"^\s*\|(.*)\|\s*$", lambda m: "  ".join(c.strip() for c in m.group(1).split("|")), line)
+        out.append(line)
+        i += 1
+    md = "\n".join(out)
+    md = RST_ROLE.sub(r"\1", md)
+    md = re.sub(r"(?<!`)``([^`\n]+)``(?!`)", r"`\1`", md)       # inline code (not ``` fences)
+    md = re.sub(r"`([^`<]+?)\s*<[^>]+>`__?", r"\1", md)          # links
+    md = re.sub(r"\|[\w -]+\|", "", md)                          # substitutions (icons)
+    md = md.replace("\\ ", "").replace("\\*", "*").replace("\\:", ":")   # rst escapes: "method\ (\ )"
+    # Table rows that kept their cell borders: "name | `true` |" -> "name  `true`"
+    md = "\n".join(re.sub(r"\s*\|\s*", "  ", l).strip() if l.count("|") >= 2 and "```" not in l else l
+                   for l in md.splitlines())
+    return title, md
 
 
 # ---------- Cleaning ----------
@@ -134,12 +209,17 @@ def pages():
             if any(rel_dir == d or rel_dir.startswith(d + os.sep) for d in SKIP_DIRS):
                 continue
             for n in names:
-                if n.endswith((".md", ".mdx")):
+                if n.endswith((".md", ".mdx", ".rst")):
                     yield src, os.path.join(dirpath, n), os.path.relpath(os.path.join(dirpath, n), root)
 
 
 def read_page(src: str, path: str, rel: str):
     text = open(path, encoding="utf-8", errors="replace").read()
+    if src == "godot":
+        title, text = rst_to_md(text)
+        page = os.path.splitext(rel.replace("\\", "/"))[0]
+        name = os.path.basename(page)
+        return title or name, SOURCES[src][1] + page + ".html", common(text)
     meta, text = front_matter(text)
     if src == "mdn":
         text = clean_mdn(text)

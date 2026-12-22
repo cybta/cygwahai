@@ -8,6 +8,7 @@ Sources (only the documentation folders are kept, as Markdown):
   - TypeScript handbook and reference (microsoft/TypeScript-Website). CC-BY-4.0.
   - Tailwind CSS docs (tailwindlabs/tailwindcss.com). No licence is published for
     them: keep this copy for your own use only, don't share it.
+  - Godot docs 4.8 (godotengine/godot-docs): tutorials and the class reference. CC-BY 3.0.
 Everything goes to docs/raw/. Running it again replaces that folder.
 """
 import json
@@ -91,18 +92,51 @@ def fetch_files(repo: str, ref: str, path: str, exts: tuple, name: str) -> int:
     return len(files)
 
 
+GODOT_VERSION = "4.8"          # matches the Godot the game uses; change to follow an upgrade
+GODOT_KEEP = ("getting_started/", "tutorials/", "classes/")
+
+
+def fetch_godot() -> int:
+    """Godot docs (godotengine/godot-docs, CC-BY 3.0): tutorials and the class reference, as .rst."""
+    out = os.path.join(RAW, "godot")
+    url = f"https://codeload.github.com/godotengine/godot-docs/tar.gz/refs/heads/{GODOT_VERSION}"
+    n = 0
+    with get(url) as resp, tarfile.open(fileobj=resp, mode="r|gz") as tar:
+        for m in tar:
+            if not m.isfile() or not m.name.endswith(".rst"):
+                continue
+            rel = m.name.split("/", 1)[1]
+            if not rel.startswith(GODOT_KEEP):
+                continue
+            dest = os.path.join(out, *rel.split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with tar.extractfile(m) as src, open(dest, "wb") as f:
+                shutil.copyfileobj(src, f)
+            n += 1
+    return n
+
+
+SOURCES = {
+    "typescript": lambda: fetch_files("microsoft/TypeScript-Website", "v2", "packages/documentation/copy/en", (".md",), "typescript"),
+    "tailwind": lambda: fetch_files("tailwindlabs/tailwindcss.com", "main", "src/docs", (".mdx",), "tailwind"),
+    "mdn": fetch_mdn,
+    "godot": fetch_godot,
+}
+
+
 def main():
-    if os.path.isdir(RAW):
-        shutil.rmtree(RAW)
-    os.makedirs(RAW)
+    """python fetch_docs.py            everything (replaces docs/raw)
+       python fetch_docs.py godot      only Godot (keeps the rest)"""
+    picked = [a.lower() for a in sys.argv[1:]] or list(SOURCES)
+    unknown = [p for p in picked if p not in SOURCES]
+    if unknown:
+        sys.exit(f"Unknown source {unknown}: choose from {list(SOURCES)}")
+    os.makedirs(RAW, exist_ok=True)
     t0 = time.time()
-    print("TypeScript handbook…", flush=True)
-    print("  ", fetch_files("microsoft/TypeScript-Website", "v2", "packages/documentation/copy/en",
-                            (".md",), "typescript"), "pages")
-    print("Tailwind CSS docs…", flush=True)
-    print("  ", fetch_files("tailwindlabs/tailwindcss.com", "main", "src/docs", (".mdx",), "tailwind"), "pages")
-    print("MDN Web Docs (one big download, filtered while it streams)…", flush=True)
-    print("  ", fetch_mdn(), "pages")
+    for name in picked:
+        shutil.rmtree(os.path.join(RAW, name), ignore_errors=True)
+        print(f"{name}…", flush=True)
+        print("  ", SOURCES[name](), "pages", flush=True)
     print(f"Done in {time.time() - t0:.0f} s. Now run: python docs\\build_index.py")
 
 

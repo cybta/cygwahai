@@ -8,7 +8,10 @@
 // Loaded after app.js and actions.js; uses: settings, save, currentChat, renderMessages,
 // generate, Actions.
 (function () {
-  const RUNNABLE = new Set(['js', 'javascript', 'mjs', 'ts', 'typescript']);
+  const RUNNABLE = new Set(['js', 'javascript', 'mjs', 'ts', 'typescript', 'gdscript', 'gd']);
+  const GD = new Set(['gdscript', 'gd']);
+  // GDScript runs in Godot 4.8 (bridge/sandbox.py) only if it stands alone: extends SceneTree.
+  const STANDALONE_GD = /^\s*extends\s+(SceneTree|MainLoop)\b/m;
   // Code that needs a browser or packages: the sandbox can't run it, so don't self-check it.
   const NEEDS_BROWSER = /\b(document|window|localStorage|sessionStorage|navigator|HTMLElement|requestAnimationFrame|alert\(|React|useState|useEffect|JSX)\b|from\s+['"](?!node:)[^'"]+['"]|require\(\s*['"](?!node:)/;
   const MAX_FIX_ROUNDS = 2;
@@ -111,7 +114,8 @@
   async function afterReply(chat, msg) {
     if (!settings.autoCheck || !SELF_CHECK_PRESETS.has(settings.preset) || window.Actions.has(msg)) return;
     const todo = blocks(msg).map((b, i) => ({ ...b, i }))
-      .filter((b) => RUNNABLE.has(b.lang) && !NEEDS_BROWSER.test(b.code) && b.code.trim().length > 30)
+      .filter((b) => GD.has(b.lang) ? STANDALONE_GD.test(b.code)
+        : RUNNABLE.has(b.lang) && !NEEDS_BROWSER.test(b.code) && b.code.trim().length > 30)
       .slice(0, 3);
     if (!todo.length || !(await key())) return;
     const failed = [];

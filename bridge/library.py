@@ -21,6 +21,7 @@ work works working help thing things something difference differences between co
 MAIN_HEADINGS = {"", "description", "syntax", "overview", "introduction", "basic usage", "examples"}
 
 PREFER = [
+    (re.compile(r"\bgodot|\bgdscript|\bgd\b|characterbody|\bnode2d\b|\bnode3d\b|_physics_process|_ready\b|@onready|@export", re.I), "Godot"),
     (re.compile(r"\btailwind|\btw\b", re.I), "Tailwind"),
     (re.compile(r"\btypescript|\bts\b|\btsconfig|\binterface\b|\bgeneric", re.I), "TypeScript"),
 ]
@@ -38,6 +39,8 @@ def _terms(q: str) -> list[str]:
             continue
         seen.add(w)
         out.append(w.replace('"', ""))
+        if w.startswith("@"):                     # GDScript annotations: @export, @onready, @tool…
+            out += [x for x in ("annotation", "annotations", w[1:] + "ed" if w == "@export" else "") if x and x not in seen]
     return out[:14]
 
 
@@ -72,6 +75,9 @@ def search(q: str, max_chars: int = 4000, k: int = 4, notebook_too: bool = True)
         # beats one that only mentions it.
         in_title = sum(1 for t in terms if re.search(r"(?<![\w-])" + re.escape(t) + r"(?![\w-])", title))
         main = in_title and r[1].strip().lower() in MAIN_HEADINGS
+        # "@export" (the annotation) isn't about exporting the game for a platform.
+        if "@export" in q and r[0].startswith("Exporting"):
+            return r[5] + 20.0
         # MDN's error-message pages only help when an error is quoted (TypeError, SyntaxError…).
         if re.match(r"\w*Error: ", r[0]) and not quoted_error:
             return r[5] + 8.0

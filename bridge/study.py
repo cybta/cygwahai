@@ -44,6 +44,32 @@ Start it with `import assert from 'node:assert';`, check real results with asser
 assert.deepStrictEqual (at least 3 checks), and end with console.log('PASS'). No other imports, no DOM,
 no network, no files, nothing that waits more than 1 second. Don't copy these instructions into the code."""
 
+GD_FORMAT = """Write exactly these three sections:
+
+## Lesson
+5 to 10 sentences in your own words about this Godot 4 GDScript feature: what it is, when to use it, one common mistake.
+
+## Exercise
+One sentence: a small practical task about this topic (logic only: no scenes, no nodes on screen).
+
+## Solution
+One ```gdscript code block: a complete Godot 4 script that runs on its own and checks itself. Use exactly this shape:
+```gdscript
+extends SceneTree
+
+func check(ok: bool, what: String) -> void:
+	if not ok:
+		printerr("FAIL: " + what)
+
+func _init() -> void:
+	# solve the exercise here, then check real results (at least 3 checks):
+	check(1 + 1 == 2, "adds")
+	print("PASS")
+	quit()
+```
+Use tabs for indentation, Godot 4 syntax only (no Godot 3 like yield or onready var), and don't use files,
+the network, OS.execute, load() or preload()."""
+
 NOTES_FORMAT = """Write exactly these two sections:
 
 ## Lesson
@@ -53,6 +79,26 @@ NOTES_FORMAT = """Write exactly these two sections:
 ```{lang}
 (one short, correct, modern example)
 ```"""
+
+
+# A solution must actually use what the lesson is about: when an enum version failed,
+# he once "fixed" it by replacing the enum with plain constants. Checked by keyword.
+MUST_USE = [
+    (r"\benums?\b", r"\benum\b"), (r"\bmatch\b", r"\bmatch\b"), (r"\bsignals?\b", r"\bsignal\b"),
+    (r"\bawait\b|coroutine", r"\bawait\b"), (r"lambda|callable", r"\bfunc\s*\("), (r"\bstatic\b", r"\bstatic\b"),
+    (r"inner classes|class_name", r"\bclass(_name)?\b"), (r"setters|getters", r"\b(set|get)\s*[(:=]"),
+    (r"typed arrays", r"Array\["), (r"dictionar", r"\{"), (r"vector2", r"Vector[23]"),
+    (r"\bgenerics?\b", r"<\s*[A-Z]\w*"), (r"satisfies", r"\bsatisfies\b"), (r"as const", r"\bas const\b"),
+    (r"keyof", r"\bkeyof\b"), (r"discriminated unions", r"\bkind\b|\btype\s*:\s*['\"]"), (r"\bnever\b", r"\bnever\b"),
+    (r"generators", r"function\s*\*|\byield\b"), (r"classes and private", r"#\w+"), (r"map and set", r"\bnew (Map|Set)\b"),
+]
+
+
+def _misses_topic(topic: str, code: str) -> str | None:
+    for topic_rx, code_rx in MUST_USE:
+        if re.search(topic_rx, topic, re.I) and not re.search(code_rx, code):
+            return f"the solution doesn't use what the lesson is about ({topic})"
+    return None
 
 
 def _post(path: str, body: dict, timeout: float = 900) -> dict:
@@ -79,6 +125,9 @@ def _code(text: str) -> tuple[str, str]:
 def _why(output: str) -> str:
     """The reason a run failed, in one line: 'AssertionError: 7 !== 6', 'ReferenceError: x is not defined'."""
     lines = [l.strip() for l in output.splitlines() if l.strip()]
+    gd = next((l for l in lines if re.match(r"^(SCRIPT ERROR|FAIL|Not run)\b", l)), None)   # Godot
+    if gd:
+        return gd[:240]
     for i, l in enumerate(lines):
         m = re.match(r"^(?:Uncaught )?(\w*Error)(?: \[\w+\])?:\s*(.*)$", l)
         if m:
@@ -189,7 +238,9 @@ class Study:
         docs = "\n\n".join(f"[{r['source']}: {r['title']} > {r['heading']}]\n{r['text']}" for r in refs) or "(no docs found)"
         past = notebook.recent_mistakes(5)
         warn = ("\n\nMistakes you made before (don't repeat them):\n" + "\n".join(f"- {m}" for m in past)) if past else ""
-        fmt = TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(lang={"HTML": "html", "CSS": "css"}.get(t["area"], "html"))
+        gd = t["area"] == "GDScript"
+        fmt = GD_FORMAT if gd else TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(
+            lang={"HTML": "html", "CSS": "css", "Godot": "gdscript"}.get(t["area"], "html"))
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": f"Topic: {t['area']}: {t['topic']}\n\nDocumentation:\n{docs}{warn}\n\n{fmt}"}]
         self.state["step"] = "writing the lesson"
@@ -203,22 +254,29 @@ class Study:
             verified = False
             while True:
                 self.state["step"] = f"running the solution (try {attempts})"
-                r = sandbox.run(code, lang if lang in sandbox.EXT else "ts", timeout=10) if code else \
-                    {"ok": False, "output": "There was no ```ts code block in the Solution section."}
+                run_lang = "gdscript" if gd else (lang if lang in sandbox.EXT else "ts")
+                r = sandbox.run(code, run_lang, timeout=10) if code else \
+                    {"ok": False, "output": f"There was no ```{'gdscript' if gd else 'ts'} code block in the Solution section."}
                 output = r["output"]
-                if r["ok"] and "PASS" in output:
+                dodged = _misses_topic(t["topic"], code)
+                if r["ok"] and "PASS" in output and not dodged:
                     verified = True
                     break
-                mistakes.append(_why(output))
+                if r["ok"] and dodged:
+                    output += f"\n\nThe code ran, but {dodged}: it must demonstrate {t['topic']} itself."
+                mistakes.append(dodged if r["ok"] and dodged else _why(output))
                 if attempts >= MAX_ATTEMPTS or self._time_up():
                     break
                 attempts += 1
                 self.state["step"] = f"fixing the solution (try {attempts})"
                 self._log(f"  failed, fixing: {mistakes[-1][:90]}")
+                again = ("Send the complete corrected ## Solution section (the whole ```gdscript file: extends SceneTree, "
+                         "work in _init(), print('PASS') then quit())." if gd else
+                         "Send the complete corrected ## Solution section (the whole ```ts file). It must end with console.log('PASS').")
                 messages += [{"role": "assistant", "content": reply},
                              {"role": "user", "content": "I ran your Solution and it failed:\n" +
-                              "\n".join(output.splitlines()[-25:]) +
-                              "\n\nSend the complete corrected ## Solution section (the whole ```ts file). It must end with console.log('PASS')."}]
+                              "\n".join(output.splitlines()[-25:]) + "\n\n" + again +
+                              f" Fix the cause, but keep using {t['topic']}: don't remove the feature the lesson is about."}]
                 reply = self._ask(messages, reply_tokens)
                 new_code, new_lang = _code(_section(reply, "Solution") or reply)
                 if new_code:

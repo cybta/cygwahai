@@ -27,7 +27,7 @@ PROGRESS = os.path.join(NB, "progress.json")
 SYLLABUS = os.path.join(NB, "syllabus.json")
 _lock = threading.Lock()
 
-TESTED_AREAS = {"JavaScript", "TypeScript"}      # code he can prove by running it in the sandbox
+TESTED_AREAS = {"JavaScript", "TypeScript", "GDScript"}   # code he can prove by running it (sandbox.py)
 
 DEFAULT_SYLLABUS = {
     "JavaScript": ["let, const and block scope", "arrow functions and this", "closures", "array map, filter and reduce",
@@ -49,6 +49,19 @@ DEFAULT_SYLLABUS = {
     "Tailwind": ["v4 setup with @import", "theme variables with @theme", "responsive variants", "dark mode",
                  "flex and grid utilities", "spacing and sizing", "hover, focus and other states", "arbitrary values",
                  "custom utilities with @utility", "container queries"],
+    # GDScript: the language, verified by running it in Godot 4.8 (headless).
+    "GDScript": ["typed variables and type inference", "arrays and typed arrays", "dictionaries",
+                 "functions, default arguments and return types", "match statements", "enums",
+                 "lambdas and Callables (map, filter, reduce)", "classes, inner classes and class_name",
+                 "static functions and constants", "signals: declare, connect and emit", "await and coroutines",
+                 "string formatting and string methods", "Vector2 and Vector3 math", "random numbers and seeding",
+                 "setters, getters and properties", "error handling and assertions", "sorting with custom comparators"],
+    # Godot: the engine. Needs a running game to check, so these are notes.
+    "Godot": ["nodes, scenes and the scene tree", "_ready, _process and _physics_process", "@export and @onready",
+              "input actions and the InputMap", "CharacterBody2D movement", "CharacterBody3D movement",
+              "Area2D and collision layers", "RigidBody vs CharacterBody", "Timers and Tweens", "AnimationPlayer",
+              "Control nodes and UI layout", "autoloads (singletons)", "resources and custom Resource classes",
+              "saving and loading game data", "instancing scenes at runtime", "groups", "raycasts", "the 3D camera"],
 }
 
 
@@ -78,6 +91,10 @@ def _read_json(path, default):
 
 def syllabus() -> list[dict]:
     data = _read_json(SYLLABUS, DEFAULT_SYLLABUS)
+    missing = {a: t for a, t in DEFAULT_SYLLABUS.items() if a not in data}
+    if missing and os.path.exists(SYLLABUS):       # new subjects (e.g. Godot) join an existing syllabus
+        data.update(missing)
+        _write_json(SYLLABUS, data)
     return [{"area": area, "topic": t, "tested": area in TESTED_AREAS} for area, topics in data.items() for t in topics]
 
 
