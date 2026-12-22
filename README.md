@@ -36,6 +36,25 @@ Close the KoboldCpp window to stop the AI. The minimized **Cygwah ears** window
   too, and his recent mistakes are shown to him in Coder and Web Dev.
 - `chats\` and `memory.md` are in `.gitignore`.
 
+## Story characters
+
+Write a character once and reuse them in any story: one short Markdown file each in
+`characters\` (`mira-vasquez.md`), with a `# Full Name` heading and lines for looks,
+personality, hobbies, speech, history and relationships. Edit them in Notepad or in
+⚙ Settings → Characters. `characters\README.md` has the format; Mira and Tom are samples.
+
+- `/story mira tom: they find a stowaway` starts a **Storyteller** chat with those two
+  loaded. A name is the file name or any word of the heading. Commas and "and" are fine.
+- `/story mira tom` loads them and waits for your first direction.
+- `/story a heist in 1920s Chicago` (no known names) is a fresh story with no saved characters.
+
+A 🎭 banner at the top of the chat shows the cast, how much of his memory they use, and
+any name with no file. The sheets are copied into the chat when it starts, so they stay
+in every reply, and editing a file changes new stories, not ones already going.
+Nothing from a story chat goes into `memory.md`. Keep sheets to ~10 lines (100 to 200
+tokens): the everyday model only remembers ~3,000 words of the whole chat, so two or three
+characters fit well and ten would crowd out the story. Your characters are in `.gitignore`.
+
 ## The two models
 
 Only one runs at a time: the GPU (GTX 970, 4 GB) and RAM fit one.
@@ -279,9 +298,11 @@ environment and its Whisper weights.
 | `ui/runner.js` | ▶ Run / 👁 Preview, and the self-check after replies |
 | `ui/study.js` | Starting study mode from a message, the progress card |
 | `ui/memory.js` | Memory: ```remember blocks, the Settings editor, mistakes in prompts |
+| `ui/characters.js` | Story characters: `/story`, the cast in prompts, the Settings editor |
 | `ui/sync.js` | Keeps the browser's chats in step with `chats\` on the PC |
 | `ui/models.js` | The model switch behind the model name at the top |
 | `bridge/store.py` | Chats and memory on the PC |
+| `bridge/characters.py` | Story characters in `characters\` |
 | `bridge/tls.py` | The HTTPS certificate for the home network |
 | `bridge/voicetools.py` | Adding dialogue to voice-tools projects |
 | `bridge/screenshot.py` | Screenshots of his running apps |

@@ -48,6 +48,11 @@
         'refreshed or closed: you will not remember it in later chats. Never write remember blocks here. ' +
         'If asked whether this chat is saved or remembered, say so plainly. You may still use the facts listed above.');
     }
+    if (chat?.story && !chat.private) {  // /story: what happens in a story isn't a fact about you
+      p = p.replace(/When you learn a NEW[\s\S]*$/,
+        `THIS IS A STORY CHAT: the story, its events and its characters are fiction, not facts about ${USER_NAME}. ` +
+        'Never write remember blocks here.');
+    }
     if (mistakes.length && ['coder', 'webdev'].includes(settings.preset)) {
       p += `\n\nMistakes you made before (don't repeat them):\n${mistakes.map((m) => '- ' + m).join('\n')}`;
     }
@@ -57,7 +62,7 @@
   const strip = (text) => (text || '').replace(BLOCK, '').trim();
 
   async function afterReply(chat, msg) {
-    if (chat.private) return;           // private chat: nothing from it is remembered
+    if (chat.private || chat.story) return;   // private chat or a story (/story): nothing is remembered
     const found = [...(msg.content || '').matchAll(BLOCK)].map((x) => x[1].trim()).filter(Boolean).slice(0, 3);
     if (!found.length || location.protocol === 'file:') return;
     msg.remembered = [];

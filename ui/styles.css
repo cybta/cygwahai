@@ -170,6 +170,19 @@ button { font: inherit; color: inherit; cursor: pointer; }
   max-width: 780px; margin: 10px auto 6px; padding: 10px 16px; border-radius: 12px; font-size: 13.5px; text-align: center;
   color: #d4d4e4; background: rgba(255, 255, 255, 0.05); border: 1px dashed rgba(255, 255, 255, 0.22);
 }
+/* Story characters (characters.js) */
+.cast-banner {
+  max-width: 780px; margin: 10px auto 6px; padding: 10px 16px; border-radius: 12px; font-size: 13.5px; text-align: center;
+  color: #d4d4e4; background: rgba(139, 92, 246, 0.08); border: 1px solid rgba(139, 92, 246, 0.3);
+}
+.cast-missing { margin-top: 4px; font-size: 12.5px; color: var(--bad); }
+.char-bar { display: flex; gap: 8px; margin-bottom: 8px; }
+.char-bar select {
+  flex: 1; min-width: 0; background: var(--elev); border: 1px solid var(--border-strong); color: var(--text);
+  border-radius: 10px; padding: 7px 10px; font: 14px var(--font); outline: 0;
+}
+.char-bar button { padding: 6px 14px; font-size: 13px; }
+.field-label .field-hint { color: var(--faint); font-weight: 400; margin-left: 6px; }
 .mem-note { margin-top: 8px; font-size: 12.5px; color: var(--muted); }
 .mem-note button { background: none; border: 0; color: var(--faint); font-size: 12px; padding: 1px 6px; border-radius: 5px; }
 .mem-note button:hover { color: var(--bad); background: rgba(248, 113, 113, 0.1); }

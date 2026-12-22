@@ -45,6 +45,7 @@ import sandbox  # noqa: E402  (bridge/sandbox.py: runs code snippets in a locked
 import notebook  # noqa: E402  (bridge/notebook.py: what he learned in study mode)
 import study  # noqa: E402  (bridge/study.py: study mode)
 import store  # noqa: E402  (bridge/store.py: chats and memory on the PC)
+import characters  # noqa: E402  (bridge/characters.py: story characters)
 import voicetools  # noqa: E402  (bridge/voicetools.py: dialogue for voice-tools projects)
 import screenshot  # noqa: E402  (bridge/screenshot.py: pictures of his running apps)
 
@@ -436,6 +437,25 @@ async def memory_post(request: Request):
     if "forget" in body:
         return await _store(request, store.forget, body["forget"])
     return await _store(request, store.set_memory, str(body.get("text", ""))[:20000])
+
+
+@app.get("/api/characters")
+async def characters_list(request: Request):
+    return await _store(request, characters.list_characters)
+
+
+@app.post("/api/characters")
+async def characters_save(request: Request):
+    """{"id": …, "text": …} saves one; leave out id for a new one (made from its "# Name")."""
+    _guard(request)
+    body = await request.json()
+    return await _store(request, characters.save_character, body.get("id") or None, str(body.get("text", "")))
+
+
+@app.delete("/api/characters/{char_id}")
+async def characters_delete(char_id: str, request: Request):
+    _guard(request)
+    return await _store(request, characters.delete_character, char_id)
 
 
 @app.post("/api/notebook/mistake")

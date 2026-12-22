@@ -262,7 +262,9 @@ function renderMessages() {
     els.messages.appendChild(b);
     if (!chat.messages.length) return;
   }
-  if (!chat || !chat.messages.length) return renderEmpty();
+  const cast = window.Characters.banner(chat);          // 🎭 the story's saved characters
+  if (cast) els.messages.appendChild(cast);
+  if (!chat || !chat.messages.length) return cast ? undefined : renderEmpty();
   chat.messages.forEach((m, i) => els.messages.appendChild(messageEl(m, i, i === chat.messages.length - 1)));
   scrollToBottom(true);
 }
@@ -298,7 +300,7 @@ function replyTokens() {
 function buildContext(chat, refs = []) {
   // Keep the newest messages that fit in the context window, leaving room for the reply.
   const est = (s) => Math.ceil(s.length / 3.2) + 6;
-  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Memory.prompt(chat) + window.Library.asPrompt(refs);
+  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Memory.prompt(chat) + window.Characters.prompt(chat) + window.Library.asPrompt(refs);
   let budget = ctxLimit - replyTokens() - est(system) - 32;
   const picked = [];
   const history = chat.messages.slice(0, -1).filter((m) => !m.error);
@@ -330,10 +332,23 @@ async function send(text) {
     renderAll();
     if (!text && !window.Attach.count()) return;          // just the command: wait for the first message
   }
+  // "/story mira tom: …" starts a Storyteller chat with saved characters (characters.js).
+  const story = await window.Characters.start(text, () => {
+    const cur = currentChat();
+    if (cur && !cur.messages.length && !cur.private) chats = chats.filter((c) => c !== cur);
+    return newChat();
+  });
+  if (story !== null) {
+    text = story;
+    els.input.value = '';
+    autosize();
+    renderAll();
+    if (!text && !window.Attach.count()) return;
+  }
   const attachments = window.Attach.take();
   if (!text && !attachments.length) return;
   const chat = currentChat() || newChat();
-  if (!chat.messages.length) {
+  if (!chat.messages.length && !chat.story) {          // a story chat already has its 📖 title
     const t = text || attachments.map((a) => a.name).join(', ');
     chat.title = t.length > 42 ? t.slice(0, 42) + '…' : t;
   }
@@ -457,7 +472,8 @@ async function generate(chat) {
   scrollToBottom();
   // Did he ask to run a command or change a file? Show it / run it (actions.js).
   // (Not for a reply you stopped: its action block may be cut off halfway.)
-  if (!msg.error && !msg.stopped && chunks) await window.Memory.afterReply(chat, msg);   // `emember (memory.js)
+  if (!msg.error && !msg.stopped && chunks) await window.Memory.afterReply(chat, msg);   // `
+emember (memory.js)
   if (!msg.error && !msg.stopped && chunks) await window.Actions.afterReply(chat, msg);
   // Coder / Web Dev: run the code he just wrote and let him fix it if it fails (runner.js).
   if (!msg.error && !msg.stopped && chunks) await window.Runner.afterReply(chat, msg);

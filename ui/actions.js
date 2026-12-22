@@ -100,17 +100,27 @@
     return `\n\nYOU CAN ACT ON THE USER'S PC, but only inside the workspace folder ${info.workspace}. ` +
       `Nothing outside it can be reached. CURRENT FOLDER: ${cwd ? cwd + '/ (inside the workspace)' : 'the workspace root'}. ` +
       `Like a terminal, a cd changes the current folder and it stays changed for later replies; ` +
-      `commands run there and paths are relative to it. To act, put action blocks in your reply. ` +
-      `They run in order after your reply ends, and all their results come back to you in the next message. The actions:\n` +
-      `${F}run\nnpm create vite@latest my-app -- --template react-ts\n${F}\n` +
+      `commands run there and paths are relative to it.\n` +
+      `WHEN TO ACT: use action blocks ONLY when the user asks you to do something on their PC, such as ` +
+      `create, change, read, run, install or delete files, folders, projects or commands. ` +
+      `For everything else (stories, questions, explanations, chat, advice, code they only want to see) ` +
+      `just answer in normal text with NO action blocks. Never create a project the user did not ask for, ` +
+      `and only use a tool or framework (Vite, React, Godot...) when the user asks for one or the task really needs it.\n` +
+      `To act, put action blocks in your reply. ` +
+      `They run in order after your reply ends, and all their results come back to you in the next message. ` +
+      `The actions (the paths and commands below are placeholders, replace them with what the task needs):\n` +
+      `${F}run\n<PowerShell command>\n${F}\n` +
       `runs a PowerShell command. Commands get no keyboard input, so never use interactive prompts. ` +
-      `A dev server (npm run dev) keeps running in the background and you get its address.\n` +
-      `${F}run\ncd my-app\n${F}\nchanges the current folder (no permission needed). After npm create vite my-app, cd into my-app before npm install.\n` +
-      `${F}list\nmy-app\n${F}\nlists a folder.\n` +
-      `${F}read\nmy-app/src/main.ts\n${F}\nshows a file.\n` +
-      `${F}write my-app/src/main.ts\n(the complete new content of the file)\n${F}\ncreates or replaces a file.\n` +
-      `${F}append my-app/src/main.ts\n(more lines for the end of the file)\n${F}\nadds to the end of an existing file.\n` +
-      `${F}delete\nmy-app/src/counter.ts\n${F}\ndeletes a file or folder.\n` +
+      `A dev server keeps running in the background and you get its address.\n` +
+      `${F}run\ncd <folder>\n${F}\nchanges the current folder (no permission needed). After a command creates a project folder, cd into it before installing.\n` +
+      `${F}list\n<folder>\n${F}\nlists a folder.\n` +
+      `${F}read\n<folder>/<file>\n${F}\nshows a file.\n` +
+      `${F}write <folder>/<file>\n(the complete new content of the file)\n${F}\ncreates or replaces a file.\n` +
+      `${F}append <folder>/<file>\n(more lines for the end of the file)\n${F}\nadds to the end of an existing file.\n` +
+      `${F}delete\n<folder>/<file>\n${F}\ndeletes a file or folder.\n` +
+      `Example: "make a folder called notes with a todo list in it" is answered with\n` +
+      `${F}run\nmkdir notes\n${F}\n${F}write notes/todo.txt\n- buy milk\n- call mom\n${F}\n` +
+      `Put one command in each run block, and always give a write block the real file content.\n` +
       `Rules: always write whole files, never "..." or partial snippets. Read a file before you change it, ` +
       `and don't write files into a project before the command that creates it has run: scaffold first, then look at the result. ` +
       `If a step fails, the steps after it are skipped and you get the error: fix it and continue. ` +
