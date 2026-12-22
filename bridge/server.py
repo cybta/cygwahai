@@ -34,8 +34,10 @@ import numpy as np  # noqa: E402
 import soundfile as sf  # noqa: E402
 import uvicorn  # noqa: E402
 from fastapi import FastAPI, HTTPException, Request  # noqa: E402
+from fastapi.responses import JSONResponse, PlainTextResponse, Response, StreamingResponse  # noqa: E402
 from fastapi.staticfiles import StaticFiles  # noqa: E402
 
+import network  # noqa: E402  (bridge/network.py: allowed devices on the home network)
 import files  # noqa: E402  (bridge/files.py: documents and audio files)
 import library  # noqa: E402  (bridge/library.py: the offline docs library)
 import actions  # noqa: E402  (bridge/actions.py: files and commands in the workspace)
@@ -47,7 +49,10 @@ TOKENIZER = os.path.join(LCLAI, "models", "whisper-small-tokenizer")
 SR = 16000
 MAX_SECONDS = 30            # Whisper hears 30 s at a time
 CPU_THREADS = 4             # leaves cores free for KoboldCpp
-ALLOWED_ORIGINS = {f"http://127.0.0.1:{PORT}", f"http://localhost:{PORT}"}
+KOBOLD = "http://127.0.0.1:5001"
+# The KoboldCpp paths the page uses; nothing else of KoboldCpp is reachable through here.
+KOBOLD_PATHS = {"api/v1/model", "api/extra/true_max_context_length", "api/extra/version",
+                "api/extra/perf", "api/extra/abort", "v1/chat/completions"}
 
 
 class Ears:
@@ -101,6 +106,54 @@ ears = Ears()
 app = FastAPI(docs_url=None, redoc_url=None, openapi_url=None)
 
 
+@app.middleware("http")
+async def gate(request: Request, call_next):
+    """Every request: this PC always; other devices only if allowed (bridge/network.py)."""
+    ip = request.client.host if request.client else ""
+    refused = await run_in_thread(network.check, ip, request.headers.get("authorization", ""))
+    if refused:
+        status, text = refused
+        headers = {"WWW-Authenticate": 'Basic realm="Cygwah", charset="UTF-8"'} if status == 401 else None
+        return PlainTextResponse(text, status_code=status, headers=headers)
+    if network.is_remote(ip) and request.url.path.startswith("/api/actions/"):
+        return JSONResponse({"detail": "Actions only work on the PC itself, not from other devices."}, status_code=403)
+    return await call_next(request)
+
+
+@app.get("/api/network")
+def network_info(request: Request):
+    return {"remote": network.is_remote(request.client.host if request.client else ""),
+            "enabled": network.ENABLED, "urls": network.lan_urls(PORT) if network.ENABLED else []}
+
+
+@app.api_route("/kobold/{path:path}", methods=["GET", "POST"])
+async def kobold(path: str, request: Request):
+    """Passes the page's chat requests on to KoboldCpp, which stays private to this PC."""
+    import urllib.error
+    import urllib.request
+    if path not in KOBOLD_PATHS:
+        raise HTTPException(404, "Not available.")
+    body = await request.body() if request.method == "POST" else None
+    url = f"{KOBOLD}/{path}" + (f"?{request.url.query}" if request.url.query else "")
+    req = urllib.request.Request(url, data=body, method=request.method,
+                                 headers={"Content-Type": request.headers.get("content-type", "application/json")})
+    direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))   # never a system proxy
+    try:
+        resp = await run_in_thread(lambda: direct.open(req, timeout=900))
+    except urllib.error.HTTPError as e:
+        return Response(e.read(), status_code=e.code, media_type=e.headers.get("content-type"))
+    except OSError:
+        return JSONResponse({"detail": "The model (KoboldCpp) isn't running."}, status_code=502)
+
+    def stream():                      # streams replies as they're written
+        try:
+            while chunk := resp.read1(8192):
+                yield chunk
+        finally:
+            resp.close()
+    return StreamingResponse(stream(), status_code=resp.status, media_type=resp.headers.get("content-type"))
+
+
 @app.get("/api/ears")
 def status():
     return {"ready": ears.ready, "loading": not ears.ready and not ears.error, "error": ears.error}
@@ -130,7 +183,9 @@ async def transcribe(request: Request):
 
 
 def _guard(request: Request):
-    if request.headers.get("origin") not in ALLOWED_ORIGINS:
+    # Same-origin only: the page's own address (127.0.0.1, or this PC's network address
+    # when used from a phone). Another website open in the browser has another origin.
+    if request.headers.get("origin") != f"http://{request.headers.get('host', '')}":
         raise HTTPException(403, "Only the Cygwah page can use this.")
 
 
@@ -229,6 +284,11 @@ async def act_write(request: Request):
     return await _act(request, actions.write_file, "path", "content")
 
 
+@app.post("/api/actions/append")
+async def act_append(request: Request):
+    return await _act(request, actions.append_file, "path", "content")
+
+
 @app.post("/api/actions/delete")
 async def act_delete(request: Request):
     return await _act(request, actions.delete_path, "path")
@@ -276,7 +336,12 @@ if __name__ == "__main__":
         print(f"Cygwah's ears are already running at http://127.0.0.1:{PORT}/")
         sys.exit(0)
     print(f"Cygwah page + speech-to-text at http://127.0.0.1:{PORT}/  (close this window to stop)")
+    if network.ENABLED:
+        print(f"On the home network (allowed devices + password): {'  '.join(network.lan_urls(PORT))}")
+        print(f"  Allowed MACs: {', '.join(sorted(network.ALLOWED))}")
     import atexit
     atexit.register(actions.stop_all)       # dev servers Cygwah started stop with the ears
     print(f"Actions workspace: {actions.WORKSPACE}")
-    uvicorn.run(app, host="127.0.0.1", port=PORT, log_level="warning")
+    # Listens on the network only when config.json turns it on; otherwise this PC only.
+    host = os.environ.get("CYGWAH_HOST") or ("0.0.0.0" if network.ENABLED else "127.0.0.1")   # override: tests
+    uvicorn.run(app, host=host, port=PORT, log_level="warning")

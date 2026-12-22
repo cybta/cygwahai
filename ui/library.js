@@ -36,7 +36,7 @@
     // A short follow-up ("and with grid?") is searched together with the question before it.
     const q = last.length < 60 && asks.length > 1 ? asks.at(-2).content + ' ' + last : last;
     // Leave room for the reply, the instructions and some of the chat.
-    const max = Math.min(4500, Math.floor((ctxLimit - settings.maxTokens - 1400) * 3.2));
+    const max = Math.min(4500, Math.floor((ctxLimit - replyTokens() - 1400) * 3.2));
     if (max < 600) return [];
     try {
       const url = `/api/docs/search?q=${encodeURIComponent(q.slice(0, 1500))}&max=${max}`;

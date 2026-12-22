@@ -31,6 +31,10 @@
   }
 
   async function checkEars() {
+    if (!window.isSecureContext || !navigator.mediaDevices) {
+      // Browsers only allow the microphone on https pages and on the PC itself.
+      return setState('off', 'The microphone only works on the PC itself (browsers block it on plain http network pages). Type instead.');
+    }
     if (location.protocol === 'file:') {
       return setState('off', 'Voice needs the page opened by start.bat (http://127.0.0.1:5002)');
     }

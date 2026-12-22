@@ -24,7 +24,7 @@
   // Rough and on the safe side: a 1024x576 image measured ~170 tokens in KoboldCpp.
   const imgTokens = (w, h) => Math.ceil((Math.ceil(w / 32) * Math.ceil(h / 32)) / 2) + 12;
   // Room left for file text: the whole memory minus the reply, the instructions and a little chat.
-  const memoryTokens = () => ctxLimit - settings.maxTokens - 700;
+  const memoryTokens = () => ctxLimit - replyTokens() - 700;
 
   function kindOf(f) {
     if (f.type.startsWith('image/')) return 'image';

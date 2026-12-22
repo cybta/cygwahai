@@ -11,6 +11,9 @@ docs/library.db
 docs/library.db.tmp
 ref
 
+# Settings with the network password (config.example.json shows the format)
+config.json
+
 # pypdf, installed into the bridge by setup.ps1
 bridge/vendor/
 

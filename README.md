@@ -104,6 +104,37 @@ files and tried to write them with `echo`. Its 4,096-token memory also fills up 
 Dev servers he starts stop when the ears window closes normally; if you kill it,
 check for a leftover `node` process.
 
+## Using Cygwah from a phone or another PC at home
+
+Set in **`config.json`** (not in git: it holds the password; `config.example.json`
+shows the format):
+
+```json
+{ "network": { "enabled": true,
+               "allowedMacs": ["b6:1b:45:6f:35:b8", "1a:dc:8f:02:29:83"],
+               "password": "…" } }
+```
+
+Then open **http://192.168.50.16:5002** on the device (the ears window prints the
+address). The browser asks for a password once: any user name, the password from
+`config.json`.
+
+- Only devices whose MAC address is in `allowedMacs` get in (looked up in this PC's
+  ARP table, so only devices on the same home network). Others see "not allowed"
+  with their MAC, and the attempt is logged in the ears window.
+- Then the password. A MAC address is easy to fake on the same Wi-Fi, so the
+  password is the real lock. 10 wrong tries lock that device out for 5 minutes.
+- **Network devices get the chat only:** no Actions (files and commands), and the
+  microphone doesn't work there (browsers allow it only on https pages and on the PC).
+  Typing, files and images work.
+- KoboldCpp stays private to the PC: the ears server passes the chat on to it.
+- Each device keeps its own chat list.
+- Both MACs above are "private" Wi-Fi addresses. Keep that setting fixed for the
+  home network on the phone, or the device gets blocked when the address changes.
+- Windows Firewall must allow port 5002 on the Private network, once (as admin):
+  `New-NetFirewallRule -DisplayName "Cygwah (home network)" -Direction Inbound -Protocol TCP -LocalPort 5002 -Profile Private -RemoteAddress LocalSubnet -Action Allow`
+- Turn it off with `"enabled": false`, then restart.
+
 ## How it fits together
 
 ```
@@ -136,6 +167,8 @@ environment and its Whisper weights.
 | `ui/chattools.js` | Renaming and exporting chats |
 | `ui/actions.js` | Actions: approval cards, diffs, live command output, the step loop |
 | `bridge/actions.py` | Workspace-locked files and commands, backups, the action key |
+| `bridge/network.py` | Home-network access: allowed MACs, password, lockout |
+| `config.json` | Your settings (network access). Not in git; see `config.example.json` |
 | `ui/attach.js` | Attachments: reading, shrinking images, fitting them in memory |
 | `ui/voice.js` | Microphone recording and silence detection |
 | `ui/library.js` | Docs lookup before Web Dev / Coder replies, and the 📚 sources |

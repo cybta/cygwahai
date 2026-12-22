@@ -11,7 +11,7 @@
 (function () {
   const AUTO = new Set(['cd', 'list', 'read']);
   const MAX_STEPS = 25;
-  const OPEN = /^```(run|list|read|write|delete)(?![\w-])[ \t]*(.*)$/;
+  const OPEN = /^```(run|list|read|write|append|delete)(?![\w-])[ \t]*(.*)$/;
   const CD_ONLY = /^(?:cd|chdir|Set-Location)(?:\s+-Path)?\s+["']?([^"';&|]+?)["']?\s*;?$/i;
   const CD_FIRST = /^(?:cd|chdir|Set-Location)\s+["']?([^"';&|\s]+)["']?\s*(?:&&|;)\s*([\s\S]+)$/i;
   let info = null;                 // { workspace, token } from the bridge
@@ -31,7 +31,7 @@
   const trustList = document.getElementById('trustList');
   const projectOf = (p) => { const n = norm(p || '.'); return n === '.' ? '.' : n.split('/')[0]; };
   const projectName = (p) => (p === '.' ? 'the whole workspace' : p + '/');
-  const fileStep = (a) => a.type === 'write' || a.type === 'delete';
+  const fileStep = (a) => a.type === 'write' || a.type === 'append' || a.type === 'delete';
   const risky = (cmd) => warnings(cmd).some((w) => w.startsWith('⚠'));
   const stepProject = (a) => projectOf(a.type === 'run' ? a.cwd : a.path);
   function trusted(a) {
@@ -71,7 +71,10 @@
     renderTrust();
     if (location.protocol === 'file:') { note.textContent = 'Needs the page opened by start.bat.'; return; }
     try {
-      info = await (await fetch('/api/actions/info', { cache: 'no-store' })).json();
+      const r = await fetch('/api/actions/info', { cache: 'no-store' });
+      const j = await r.json();
+      if (!r.ok) { note.textContent = j.detail || 'Unavailable.'; toggle.disabled = true; return; }   // e.g. from a phone
+      info = j;
       note.textContent = `Workspace: ${info.workspace}. He can't touch anything outside it.`;
     } catch {
       note.textContent = 'Unavailable: the ears server is not running.';
@@ -105,6 +108,7 @@
       `${F}list\nmy-app\n${F}\nlists a folder.\n` +
       `${F}read\nmy-app/src/main.ts\n${F}\nshows a file.\n` +
       `${F}write my-app/src/main.ts\n(the complete new content of the file)\n${F}\ncreates or replaces a file.\n` +
+      `${F}append my-app/src/main.ts\n(more lines for the end of the file)\n${F}\nadds to the end of an existing file.\n` +
       `${F}delete\nmy-app/src/counter.ts\n${F}\ndeletes a file or folder.\n` +
       `Rules: always write whole files, never "..." or partial snippets. Read a file before you change it, ` +
       `and don't write files into a project before the command that creates it has run: scaffold first, then look at the result. ` +
@@ -113,6 +117,8 @@
       `Keep going until the task is done, then reply with a short summary and no action blocks. ` +
       `You really can read and change these files through the actions: never say you can't access them. ` +
       `Create and change files ONLY with ${F}write, never with echo, Set-Content or other commands. ` +
+      `A reply holds at most about ${Math.floor(replyTokens() / 9)} lines of code. For a longer file, write the first part ` +
+      `(about 120 lines) with ${F}write, then add the rest with ${F}append <same path> blocks, one per reply. ` +
       `Use PowerShell syntax (mkdir name, not mkdir -p).`;
   }
 
@@ -157,7 +163,7 @@
       if (!m) continue;
       if (first < 0) first = i;
       const [, type, head] = m;
-      const md = type === 'write' && /\.(md|mdx|markdown)$/i.test(head.trim());
+      const md = (type === 'write' || type === 'append') && /\.(md|mdx|markdown)$/i.test(head.trim());
       let end = -1;
       for (let k = i + 1; k < lines.length; k++) {
         if (!md && OPEN.test(lines[k].trim())) break;
@@ -175,7 +181,7 @@
         if (cd) { cdStep(cd[1], truncated); cmd = ''; }
         while ((cd = CD_FIRST.exec(cmd))) { cdStep(cd[1], false); cmd = cd[2].trim(); }   // "cd x && npm i"
         if (cmd) actions.push({ type, cmd, truncated });
-      } else if (type === 'write') {
+      } else if (type === 'write' || type === 'append') {
         let path = head.trim(), content = body;
         if (!path) { const nl = body.indexOf('\n'); path = body.slice(0, nl).trim(); content = body.slice(nl + 1); }
         actions.push({ type, path, content: content.replace(/\n?$/, '\n'), truncated });
@@ -229,7 +235,22 @@
       if (a.truncated) {
         a.status = 'error';
         a.error = 'Cut off: the reply hit its length limit inside this step, so it was not run.';
-        a.result = `[${label(a)}: NOT run, your reply was cut off inside it. Send it again in a shorter reply.]`;
+        a.result = `[${label(a)}: NOT run, your reply ran out of room inside it. ` +
+          (a.type === 'write' || a.type === 'append'
+            ? `Split the file: write only the first part (about 120 lines) now, then add the rest with append blocks in your next replies.]`
+            : 'Send it again in a shorter reply.]');
+        // The same step cut off twice in a row: he isn't splitting it, so stop instead of looping.
+        const key = `${a.type} ${a.path || a.cmd}`;
+        chat.cutoffs = chat.cutoffs?.key === key ? { key, n: chat.cutoffs.n + 1 } : { key, n: 1 };
+        if (chat.cutoffs.n >= 2) {
+          await finish(chat, msg, false);
+          chat.messages.push({ role: 'assistant', content: `*(Stopped: my reply ran out of room twice in a row while writing \`${a.path || a.cmd}\`. ` +
+            'Ask me to write it in parts (first part with write, the rest with append), or raise "Max reply length" in Settings.)*' });
+          chat.cutoffs = null;
+          save();
+          rerender(chat);
+          return;
+        }
         return finish(chat, msg, true);
       }
       if (AUTO.has(a.type) || msg.approveAll || trusted(a)) {
@@ -303,12 +324,16 @@
         a.result = `[Result of list ${a.path}]\n${(await api('list', { path: a.path })).text}`;
       } else if (a.type === 'read') {
         const t = (await api('read', { path: a.path })).text;
-        const max = Math.max(1500, Math.floor((ctxLimit - settings.maxTokens - 1500) * 3.2 * 0.5));
+        const max = Math.max(1500, Math.floor((ctxLimit - replyTokens() - 1500) * 3.2 * 0.5));
         a.result = `[Result of read ${a.path}]\n${t.length > max ? t.slice(0, max) + '\n… (cut to fit memory)' : t}`;
       } else if (a.type === 'write') {
         const r = await api('write', { path: a.path, content: a.content });
         a.done = r.backup ? `Saved. The old version is backed up in ${r.backup}` : 'Created.';
         a.result = `[Result: wrote ${r.path} (${r.bytes} bytes)]`;
+      } else if (a.type === 'append') {
+        const r = await api('append', { path: a.path, content: a.content });
+        a.done = `Added ${a.content.split('\n').length - 1} lines.`;
+        a.result = `[Result: added to the end of ${r.path} (now ${r.bytes} bytes)]`;
       } else if (a.type === 'delete') {
         const r = await api('delete', { path: a.path });
         a.done = `Deleted. A copy is in ${r.backup}`;
@@ -317,6 +342,7 @@
         a.result = await runJob(a);
       }
       if (a.status === 'running') a.status = 'done';
+      if (fileStep(a)) chat.cutoffs = null;    // a file got through: no longer stuck
     } catch (e) {
       a.status = 'error';
       a.error = e.message;
@@ -401,7 +427,7 @@
     el.dataset.act = a.key;
     const where = a.type === 'run' ? (a.cwd && a.cwd !== '.' ? ` in ${a.cwd}/` : ' in the workspace') : '';
     const title = { cd: '📂 Go to ' + (a.path || a.to), run: '⚡ Run a command' + where, list: '📁 List ' + a.path, read: '📄 Read ' + a.path,
-      write: '✏ Write ' + a.path, delete: '🗑 Delete ' + a.path }[a.type];
+      write: '✏ Write ' + a.path, append: '➕ Add to the end of ' + a.path, delete: '🗑 Delete ' + a.path }[a.type];
     el.innerHTML = `<div class="act-head"><b>${esc(title)}</b><span class="act-status">${LABEL[a.status] || a.status}</span></div>`;
     const pending = a.status === 'pending' && !m.finished;
     const more = after.filter((x) => x.status === 'queued' && !AUTO.has(x.type)).length;
@@ -444,7 +470,7 @@
         }
         if (row.length) el.appendChild(buttons(row));
       }
-    } else if (a.type === 'write') {
+    } else if (a.type === 'write' || a.type === 'append') {
       const box = document.createElement('div');
       box.className = 'act-diff';
       el.appendChild(box);
@@ -482,6 +508,11 @@
 
   // ---------- Before/after view of a write ----------
   async function showDiff(a, box) {
+    if (a.type === 'append') {
+      box.innerHTML = `<div class="act-note">Adds ${a.content.split('\n').length - 1} lines at the end:</div>`;
+      box.appendChild(pre(a.content.replace(/\n$/, '').split('\n').map((l) => ['+', l])));
+      return;
+    }
     box.textContent = 'Loading the current file…';
     if (!oldFiles.has(a.key)) {
       try { oldFiles.set(a.key, (await api('read', { path: a.path })).text); } catch { oldFiles.set(a.key, null); }

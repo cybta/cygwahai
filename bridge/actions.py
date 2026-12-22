@@ -104,6 +104,17 @@ def write_file(path: str, content: str) -> dict:
     return {"path": rel(p), "backup": backup, "bytes": len(content.encode("utf-8"))}
 
 
+def append_file(path: str, content: str) -> dict:
+    """Adds to the end of a file: lets Cygwah write a file too long for one reply in parts."""
+    p = inside(path)
+    if not os.path.isfile(p):
+        raise ActionError(f"No file '{path}' to add to: create it with write first.")
+    backup = _backup(p)
+    with open(p, "a", encoding="utf-8", newline="\n") as f:
+        f.write(content)
+    return {"path": rel(p), "backup": backup, "bytes": os.path.getsize(p)}
+
+
 def delete_path(path: str) -> dict:
     p = inside(path)
     if p == WORKSPACE:

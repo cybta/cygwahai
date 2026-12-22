@@ -1,6 +1,9 @@
-// Cygwah chat UI: talks to KoboldCpp's OpenAI-compatible API on localhost:5001.
+// Cygwah chat UI: talks to KoboldCpp's OpenAI-compatible API (through the ears server).
 // Attachments (attach.js) and voice input (voice.js) build on the globals here.
-const API = 'http://localhost:5001';
+// The model, through the ears server (it passes chat on to KoboldCpp, which stays private
+// to the PC). That's what lets a phone on the home network use Cygwah too.
+const API = location.protocol === 'file:' ? 'http://localhost:5001' : '/kobold';
+const ON_PC = ['127.0.0.1', 'localhost', '[::1]'].includes(location.hostname);
 const AI_NAME = 'Cygwah';
 const NICKNAME = 'Don Cygwah';
 // Sent before every system prompt (presets and custom) so the model knows who it is.
@@ -266,11 +269,19 @@ function flash(btn, text) {
 }
 
 // ---------- Chatting ----------
+// How long a reply may be: the Settings value, but with Actions on at least ~35% of the
+// memory (up to 2500 tokens), so a whole file fits in one reply. A file cut off halfway
+// isn't saved, and he used to resend it at the same length forever.
+function replyTokens() {
+  const base = settings.maxTokens;
+  return window.Actions?.enabled() ? Math.max(base, Math.min(2500, Math.floor(ctxLimit * 0.35))) : base;
+}
+
 function buildContext(chat, refs = []) {
   // Keep the newest messages that fit in the context window, leaving room for the reply.
   const est = (s) => Math.ceil(s.length / 3.2) + 6;
   const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Library.asPrompt(refs);
-  let budget = ctxLimit - settings.maxTokens - est(system) - 32;
+  let budget = ctxLimit - replyTokens() - est(system) - 32;
   const picked = [];
   const history = chat.messages.slice(0, -1).filter((m) => !m.error);
   for (let i = history.length - 1; i >= 0; i--) {
@@ -354,7 +365,7 @@ async function generate(chat) {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({
         messages: buildContext(chat, refs), stream: true,
-        max_tokens: settings.maxTokens, temperature: settings.temperature,
+        max_tokens: replyTokens(), temperature: settings.temperature,
         top_p: 0.92, rep_pen: 1.08,
       }),
       signal: controller.signal,
@@ -533,6 +544,7 @@ document.addEventListener('keydown', (e) => { if (e.key === 'Escape' && !els.set
 // library.js, which load after this file. (Booting earlier crashed on chats with files.)
 document.addEventListener('DOMContentLoaded', () => {
   if (currentId && !currentChat()) currentId = null;
+  if (!ON_PC) document.querySelector('.sidebar-foot')?.remove();   // that link only works on the PC
   renderAll();
   autosize();
   els.input.focus();

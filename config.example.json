@@ -1,0 +1,9 @@
+{
+  "network": {
+    "enabled": false,
+    "allowedMacs": [
+      "aa:bb:cc:dd:ee:ff"
+    ],
+    "password": "choose-a-password"
+  }
+}
