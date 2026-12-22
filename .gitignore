@@ -1,0 +1,25 @@
+# Everything below is downloaded or generated: setup.ps1 gets it all back.
+
+# KoboldCpp program (~690 MB) and the AI models (2.5 to 15 GB each)
+koboldcpp*.exe
+models/
+
+# Downloaded docs (12,000+ pages) and their search index. The Tailwind docs have
+# no published licence, so this copy must not be republished.
+docs/raw/
+docs/library.db
+docs/library.db.tmp
+ref
+
+# pypdf, installed into the bridge by setup.ps1
+bridge/vendor/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# Editor and OS clutter
+.vscode/
+*.log
+Thumbs.db
+desktop.ini

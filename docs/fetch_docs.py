@@ -1,0 +1,110 @@
+"""Downloads the web-dev reference docs Cygwah looks things up in (run once, online).
+
+    python docs\\fetch_docs.py          then   python docs\\build_index.py
+
+Sources (only the documentation folders are kept, as Markdown):
+  - MDN Web Docs (mdn/content): JavaScript, HTML, CSS, Web APIs, HTTP, accessibility,
+    the glossary and the "Learn web development" course. Prose CC-BY-SA 2.5, code CC0.
+  - TypeScript handbook and reference (microsoft/TypeScript-Website). CC-BY-4.0.
+  - Tailwind CSS docs (tailwindlabs/tailwindcss.com). No licence is published for
+    them: keep this copy for your own use only, don't share it.
+Everything goes to docs/raw/. Running it again replaces that folder.
+"""
+import json
+import os
+import shutil
+import sys
+import tarfile
+import time
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+RAW = os.path.join(HERE, "raw")
+UA = {"User-Agent": "local-docs-fetcher"}
+
+MDN_TARBALL = "https://codeload.github.com/mdn/content/tar.gz/refs/heads/main"
+MDN_KEEP = ("files/en-us/web/javascript/", "files/en-us/web/html/", "files/en-us/web/css/",
+            "files/en-us/web/api/", "files/en-us/web/http/", "files/en-us/web/accessibility/",
+            "files/en-us/learn_web_development/", "files/en-us/glossary/")
+
+
+def get(url: str, tries: int = 3):
+    for i in range(tries):
+        try:
+            return urllib.request.urlopen(urllib.request.Request(url, headers=UA), timeout=120)
+        except Exception:
+            if i == tries - 1:
+                raise
+            time.sleep(2 * (i + 1))
+
+
+def get_json(url: str):
+    with get(url) as r:
+        return json.load(r)
+
+
+def fetch_mdn() -> int:
+    """Streams the repo snapshot and keeps only the folders we want (nothing big on disk)."""
+    out = os.path.join(RAW, "mdn")
+    n = 0
+    with get(MDN_TARBALL) as resp, tarfile.open(fileobj=resp, mode="r|gz") as tar:
+        for m in tar:
+            if not m.isfile() or not m.name.endswith(".md"):
+                continue
+            rel = m.name.split("/", 1)[1]                      # drop "content-main/"
+            if not rel.startswith(MDN_KEEP):
+                continue
+            dest = os.path.join(out, *rel.split("/")[2:])      # drop "files/en-us/"
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with tar.extractfile(m) as src, open(dest, "wb") as f:
+                shutil.copyfileobj(src, f)
+            n += 1
+            if n % 2000 == 0:
+                print(f"  MDN: {n} pages…", flush=True)
+    return n
+
+
+def tree(repo: str, ref: str, path: str) -> list[str]:
+    """Every file under `path` in a GitHub repo, in 1-3 API calls."""
+    sha = ref
+    for part in path.split("/"):
+        entries = get_json(f"https://api.github.com/repos/{repo}/git/trees/{sha}")["tree"]
+        sha = next(e["sha"] for e in entries if e["path"] == part)
+    t = get_json(f"https://api.github.com/repos/{repo}/git/trees/{sha}?recursive=1")
+    return [f"{path}/{e['path']}" for e in t["tree"] if e["type"] == "blob"]
+
+
+def fetch_files(repo: str, ref: str, path: str, exts: tuple, name: str) -> int:
+    files = [f for f in tree(repo, ref, path) if f.endswith(exts)]
+    out = os.path.join(RAW, name)
+
+    def one(f):
+        dest = os.path.join(out, *f[len(path) + 1:].split("/"))
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        url = f"https://raw.githubusercontent.com/{repo}/{ref}/" + urllib.request.quote(f)
+        with get(url) as r, open(dest, "wb") as fh:
+            fh.write(r.read())
+
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(one, files))
+    return len(files)
+
+
+def main():
+    if os.path.isdir(RAW):
+        shutil.rmtree(RAW)
+    os.makedirs(RAW)
+    t0 = time.time()
+    print("TypeScript handbook…", flush=True)
+    print("  ", fetch_files("microsoft/TypeScript-Website", "v2", "packages/documentation/copy/en",
+                            (".md",), "typescript"), "pages")
+    print("Tailwind CSS docs…", flush=True)
+    print("  ", fetch_files("tailwindlabs/tailwindcss.com", "main", "src/docs", (".mdx",), "tailwind"), "pages")
+    print("MDN Web Docs (one big download, filtered while it streams)…", flush=True)
+    print("  ", fetch_mdn(), "pages")
+    print(f"Done in {time.time() - t0:.0f} s. Now run: python docs\\build_index.py")
+
+
+if __name__ == "__main__":
+    sys.exit(main())

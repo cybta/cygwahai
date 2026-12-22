@@ -1,0 +1,112 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cygwah</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <div class="glow glow-a"></div>
+  <div class="glow glow-b"></div>
+
+  <div class="app">
+    <aside class="sidebar" id="sidebar">
+      <div class="brand">
+        <div class="logo">C</div>
+        <span>Cygwah</span>
+      </div>
+      <button class="new-chat" id="newChat" type="button">
+        <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+        New chat
+      </button>
+      <div class="chat-list" id="chatList"></div>
+      <div class="sidebar-foot">
+        <a href="http://localhost:5001" target="_blank" rel="noopener">Classic Kobold UI ↗</a>
+      </div>
+    </aside>
+
+    <main class="main">
+      <header class="topbar">
+        <button class="icon-btn" id="toggleSidebar" type="button" title="Toggle sidebar">
+          <svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h16M4 18h16"/></svg>
+        </button>
+        <div class="status" id="status">
+          <span class="dot"></span><span id="statusText">Connecting…</span>
+        </div>
+        <div class="preset-pill" id="presetPill"></div>
+        <button class="icon-btn" id="openSettings" type="button" title="Settings">
+          <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg>
+        </button>
+      </header>
+
+      <section class="messages" id="messages"></section>
+
+      <div class="composer-wrap">
+        <div class="attach-tray" id="attachTray" hidden></div>
+        <form class="composer" id="composer">
+          <button class="attach" id="attachBtn" type="button" title="Attach a document, image or audio file">
+            <svg viewBox="0 0 24 24"><path d="M21 11.5l-8.5 8.5a5 5 0 0 1-7-7l9-9a3.3 3.3 0 0 1 4.7 4.7l-9 9a1.7 1.7 0 0 1-2.4-2.4L16 7.5"/></svg>
+          </button>
+          <input type="file" id="fileInput" multiple hidden>
+          <textarea id="input" rows="1" placeholder="Message Cygwah…" autocomplete="off"></textarea>
+          <button class="mic" id="mic" type="button" title="Talk" data-state="off">
+            <svg viewBox="0 0 24 24"><rect x="9" y="3" width="6" height="11" rx="3"/><path d="M5 11a7 7 0 0 0 14 0M12 18v3"/></svg>
+          </button>
+          <button class="send" id="send" type="submit" title="Send (Enter)">
+            <svg class="i-send" viewBox="0 0 24 24"><path d="M5 12h14M13 6l6 6-6 6"/></svg>
+            <svg class="i-stop" viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="2"/></svg>
+          </button>
+        </form>
+        <div class="hint">Enter to send · Shift+Enter for a new line · Ctrl+M to talk · Runs 100% on your PC</div>
+      </div>
+    </main>
+  </div>
+
+  <div class="modal" id="settings" hidden>
+    <div class="modal-card">
+      <div class="modal-head">
+        <h2>Settings</h2>
+        <button class="icon-btn" id="closeSettings" type="button" title="Close">
+          <svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>
+        </button>
+      </div>
+      <label class="field-label">Personality</label>
+      <div class="presets" id="presets"></div>
+      <label class="field-label" for="systemPrompt">System prompt</label>
+      <textarea id="systemPrompt" rows="5"></textarea>
+      <div class="row">
+        <div class="field">
+          <label class="field-label" for="temperature">Creativity <span id="tempVal"></span></label>
+          <input type="range" id="temperature" min="0" max="1.5" step="0.05">
+        </div>
+        <div class="field">
+          <label class="field-label" for="maxTokens">Max reply length <span id="maxVal"></span></label>
+          <input type="range" id="maxTokens" min="64" max="2048" step="32">
+        </div>
+      </div>
+      <label class="field-label">Docs library</label>
+      <label class="check"><input type="checkbox" id="docsLookup"> Look things up in the offline docs (Web Dev and Coder)</label>
+      <div class="field-note" id="docsNote"></div>
+      <label class="field-label">Actions</label>
+      <label class="check"><input type="checkbox" id="actionsOn"> Let Cygwah create files and run commands in his workspace (he asks first, except in folders you trust)</label>
+      <div class="field-note" id="actionsNote"></div>
+      <div class="trust-list" id="trustList"></div>
+      <label class="field-label">Voice input</label>
+      <label class="check"><input type="checkbox" id="voiceAutoSend"> Send automatically when I stop talking</label>
+      <div class="modal-foot">
+        <button class="ghost danger" id="clearAll" type="button">Delete all chats</button>
+        <button class="primary" id="saveSettings" type="button">Done</button>
+      </div>
+    </div>
+  </div>
+
+  <script src="markdown.js"></script>
+  <script src="app.js"></script>
+  <script src="chattools.js"></script>
+  <script src="attach.js"></script>
+  <script src="library.js"></script>
+  <script src="actions.js"></script>
+  <script src="voice.js"></script>
+</body>
+</html>

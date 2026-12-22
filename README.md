@@ -1,0 +1,216 @@
+# Cygwah
+
+A private AI assistant that runs entirely on this PC: no internet, no account,
+no filters. You can chat with it in a modern web page, talk to it with the
+microphone, give it documents, images and recordings, and it looks things up in
+offline web-development docs before answering coding questions.
+
+His name is **Cygwah**. Call him "Don Cygwah" and he plays along as a mafia don.
+
+## Quick start
+
+1. First time only (online): `.\setup.ps1` (add `-Coder` for the coding model).
+2. Double-click **`start.bat`** (everyday) or **`start-coder.bat`** (coding).
+3. The chat opens at **http://127.0.0.1:5002**. The status dot turns green once
+   the model has loaded (10 to 60 seconds).
+
+Close the KoboldCpp window to stop the AI. The minimized **Cygwah ears** window
+(speech, files and docs) can be left open; the next start replaces it.
+
+## The two models
+
+Only one runs at a time: the GPU (GTX 970, 4 GB) and RAM fit one.
+
+| | Everyday: `start.bat` | Coding: `start-coder.bat` |
+|---|---|---|
+| Model | Qwen3-VL-4B Instruct, abliterated | Qwen3-Coder-30B-A3B Instruct |
+| Sees images | Yes | No |
+| Unfiltered | Yes (abliterated: refusals removed) | No (stock model) |
+| Code quality | OK for snippets | Much better: typed, correct, follows docs |
+| Speed | ~13 tokens/s | ~10 tokens/s, ~35 s extra when it reads docs |
+| Memory | ~3.7 GB of video memory | ~2.3 GB video memory + **~16 GB RAM** |
+| Context ("memory" of the chat) | 4,096 tokens (~3,000 words) | 8,192 tokens |
+
+`start-coder.bat` just runs `start.bat coder`; all settings are in `start.bat`.
+Close big programs before starting the coding model: it leaves ~5 GB of RAM free.
+
+## What it can do
+
+- **Chat** with streaming replies, code blocks with Copy, tables, saved chats
+  (stored in the browser), Regenerate, and Stop. Hover a chat in the sidebar to
+  **rename** it (✏, or double-click the title) or **export** it (⬇) as Markdown
+  (readable) or JSON (complete, with images and files). Exports go to Downloads.
+  Clearing the browser's site data deletes chats, so export the ones you want to keep.
+- **Personalities** (⚙ Settings, or the pill at the top right):
+  **Concise** (default, short answers), **Coder** (JS/TS/Python/Godot 4),
+  **Web Dev** (HTML, CSS, Tailwind v4, JS, TS), **Storyteller**, **Custom**.
+  Each sets its own reply length and creativity, and both are adjustable.
+- **Voice input**: click 🎤 or press **Ctrl+M**, speak, pause. Whisper turns it
+  into text (about 2 s, on the CPU) and it's sent. Auto-send can be turned off in
+  Settings. Cygwah answers in text only.
+- **Attachments**: 📎, drag and drop, or paste an image.
+  - Documents: PDF, DOCX, PPTX, and any text or code file (`.js`, `.ts`, `.gd`,
+    `.py`, `.md`, `.csv`, `.json`, …)
+  - Images: needs the everyday model. Small images are enlarged to 1024 px,
+    which made text in them readable in testing.
+  - Audio and video (MP3, WAV, M4A, OGG, FLAC, MP4, MKV, …): transcribed
+    offline, up to 15 minutes.
+  - Everything must fit the chat's memory, so long files are cut. The file then
+    shows in yellow ("first 40% fits"). Click a file to see exactly what was sent.
+- **Docs library**: in Web Dev and Coder, each question is first searched in
+  offline copies of MDN, the TypeScript handbook and the Tailwind v4 docs. The
+  best sections go to the model, and the reply lists them under 📚. Without
+  them, both models wrote outdated Tailwind v3 code in testing; with them, v4.
+  It can be turned off in Settings.
+
+## Actions: Cygwah builds apps in his workspace
+
+Ask him for something like "Create a Vite TypeScript app called counter-app that
+counts 1, 2, 3", and he does it himself, step by step, inside
+**`C:\cybta\cygwahai-tests`** (his workspace):
+
+- **Commands** (`npm create vite …`, `npm install`, `npm run dev`) appear as a card
+  with the command, warnings (🌐 downloads, ⚠ deletes, ⚠ paths outside the
+  workspace) and **Run / Deny**. You can edit the command before running it.
+  Output streams into the card. A dev server keeps running in the background with
+  **Open** and **Stop** buttons.
+- **File changes** show a before/after view (removed lines in red, added in green)
+  with **Apply / Reject**. Every changed or deleted file is copied to
+  `.cygwah-backup\<date-time>\` in the workspace first.
+- **Reading, listing and `cd`** run without asking. `cd` works like a terminal: each
+  chat keeps a current folder, and later commands and file paths use it.
+- **Permission once per project:** a card offers **"Always allow file changes in
+  my-app/"** and **"Always allow commands in my-app/"**. After that he works in that
+  folder without asking (backups still happen). Commands that delete things, change
+  system settings or mention paths outside the workspace still ask every time.
+  Trusted folders are listed in ⚙ Settings → Actions, each with **Revoke**.
+- **Several steps in one reply** run in order. "Approve this and the N after it"
+  approves the rest of that reply at once. A failed or denied step skips the rest.
+- After each step the result goes back to him and he continues, up to 25 steps in a row.
+  Deny stops him; a new message from you skips anything still waiting.
+- Turn it off in ⚙ Settings → Actions.
+
+The workspace lock is enforced by the bridge (`bridge/actions.py`), not just the
+page: every path is resolved and refused if it leaves the folder, and each action
+needs a key that changes on every start. A **command** starts in the workspace,
+but once it runs it can do anything your account can (an npm package's install
+script, for one), which is why every command waits for your click. Read them.
+Common bash habits are translated for Windows PowerShell 5.1: `a && b` and
+`mkdir -p` (the output shows the translated command).
+
+**Use the coding model (`start-coder.bat`) for this.** In testing, the everyday 4B
+model scaffolded, installed and started the app, but then claimed it couldn't edit
+files and tried to write them with `echo`. Its 4,096-token memory also fills up fast.
+Dev servers he starts stop when the ears window closes normally; if you kill it,
+check for a leftover `node` process.
+
+## How it fits together
+
+```
+ browser: http://127.0.0.1:5002  (ui/)
+   │  chat (streaming)                     │  speech, files, docs search
+   ▼                                       ▼
+ KoboldCpp :5001                         bridge/server.py :5002  "Cygwah ears"
+ (koboldcpp.exe + a model in models/)    runs with voice-tools' Python
+                                         ├─ Whisper-small (from voice-tools/models)
+                                         ├─ bridge/files.py    PDF/DOCX/PPTX, FFmpeg audio
+                                         └─ bridge/library.py  docs/library.db search
+```
+
+Both servers listen only on this computer (127.0.0.1). The bridge imports
+voice-tools' privacy lock, so it can't open any connection off the PC, and its
+upload endpoints only accept requests from the Cygwah page itself. Nothing in
+`C:\cybta\voice-tools` is changed; this project only borrows its Python
+environment and its Whisper weights.
+
+## Files
+
+| Path | What it is |
+|---|---|
+| `start.bat` | Starts the bridge, opens the page, starts KoboldCpp. Model settings live here. |
+| `start-coder.bat` | `start.bat coder` |
+| `setup.ps1` | Downloads everything git doesn't keep (below). Safe to re-run. |
+| `ui/index.html`, `ui/styles.css` | The page |
+| `ui/app.js` | Chat, personalities, Cygwah's identity, saving, settings |
+| `ui/markdown.js` | Safe Markdown rendering of replies |
+| `ui/chattools.js` | Renaming and exporting chats |
+| `ui/actions.js` | Actions: approval cards, diffs, live command output, the step loop |
+| `bridge/actions.py` | Workspace-locked files and commands, backups, the action key |
+| `ui/attach.js` | Attachments: reading, shrinking images, fitting them in memory |
+| `ui/voice.js` | Microphone recording and silence detection |
+| `ui/library.js` | Docs lookup before Web Dev / Coder replies, and the 📚 sources |
+| `bridge/server.py` | The local server: page, speech-to-text, file and docs endpoints |
+| `bridge/files.py` | Documents to text, audio to samples |
+| `bridge/library.py` | Docs search and ranking |
+| `docs/fetch_docs.py` | Downloads the docs into `docs/raw/` |
+| `docs/build_index.py` | Builds the search index `docs/library.db` |
+
+**Not in git** (see `.gitignore`; `setup.ps1` gets them back):
+`koboldcpp.exe`, `models/` (the models and the Whisper tokenizer),
+`docs/raw/` (12,000+ pages), `docs/library.db`, `bridge/vendor/` (pypdf).
+
+## Settings worth knowing (in `start.bat`)
+
+- `--gpulayers 28` (everyday): how much of the model is on the GPU. Windows
+  already uses ~770 MB of the card, and the GTX 970's last 0.5 GB is slow.
+  Loading everything caused `CUDA error: the launch timed out`. If that error
+  appears, lower it to 26; with nothing else using the GPU, 30 may work.
+- `--mmprojcpu`: the image reader runs on the CPU to save video memory (an
+  image takes ~8 to 10 s to read).
+- `--moecpu 48` (coding): keeps the model's "experts" in RAM on the CPU, so a
+  30B model runs on a 4 GB card.
+- `--contextsize`: 4096 / 8192. Raising it costs video memory.
+
+## Updating the docs library
+
+```powershell
+del docs\library.db
+.\setup.ps1
+```
+
+Or run `docs\fetch_docs.py` then `docs\build_index.py` with
+`C:\cybta\voice-tools\.venv\Scripts\python.exe`. About 8 minutes in total.
+
+## Troubleshooting
+
+| Problem | Fix |
+|---|---|
+| Status stays red "Offline" | KoboldCpp is still loading or crashed: look at its window. |
+| `CUDA error: the launch timed out` | Lower `--gpulayers` in `start.bat` (28 → 26). Close games and GPU-heavy apps. |
+| Mic button greyed out | Open the page through `start.bat` (http://127.0.0.1:5002), not as a file. Allow the microphone when Chrome asks. |
+| New features don't show | An old "Cygwah ears" window is running old code. `start.bat` closes it; or close it yourself. |
+| "This model can't see images" | You're on the coding model. Use `start.bat`. |
+| Coding model is very slow or the PC stutters | Not enough free RAM: close programs, then restart it. |
+| A PDF says "no text" | It's a scan (pictures of pages). Upload a screenshot instead. |
+
+## Honest limits
+
+- The models don't learn from chatting: their files never change. Improvements
+  come from instructions, the docs library and (planned) a self-written notebook.
+- A small model makes things up, especially facts, dates and anything recent.
+  It has no internet. Check anything that matters.
+- The chat's memory is small (about 3,000 words on the everyday model), so long
+  chats forget their beginning and long files are cut.
+- Old Office formats (`.doc`, `.ppt`) and Excel files aren't read.
+
+## Plan: teaching him web development
+
+| Phase | What | Status |
+|---|---|---|
+| 1 | Web Dev personality + coding model | ✅ Done |
+| 2 | Offline docs library + lookup | ✅ Done |
+| 3 | Code runner: he runs and fixes his own code. **Actions** (above) is the first part | 🟡 Started |
+| 4 | Study mode: "study web for 3 hours", writes verified lessons to `notebook/`, stops, reports | Planned |
+| 5 | Optional fine-tuning on a rented GPU, using the notebook as training data | Maybe |
+
+What he learns in study mode will be saved in `notebook/` as readable lesson
+files you can check, edit or delete, and searched alongside the docs.
+
+## Licences of what's downloaded
+
+- KoboldCpp: AGPL-3.0. Qwen3 models: Apache 2.0 (abliterated versions by huihui-ai).
+- MDN Web Docs: prose CC-BY-SA 2.5, code samples CC0.
+- TypeScript documentation: CC-BY-4.0.
+- Tailwind CSS docs: no licence published. Kept for personal use only, and
+  ignored by git so they aren't republished.
+- pypdf: BSD-3-Clause. Whisper (OpenAI): MIT.
