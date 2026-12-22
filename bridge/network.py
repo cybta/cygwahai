@@ -54,10 +54,13 @@ def own_addresses() -> set[str]:
 OWN = own_addresses() | LOCAL
 
 
-def lan_urls(port: int) -> list[str]:
+NET_PORT = int(os.environ.get("CYGWAH_NET_PORT", "5003"))   # https for the home network
+
+
+def lan_urls(port: int, scheme: str = "http") -> list[str]:
     """Addresses to open on a phone: private home-network ranges only."""
     private = re.compile(r"^(192\.168\.|10\.|172\.(1[6-9]|2\d|3[01])\.)")
-    return [f"http://{a}:{port}/" for a in sorted(OWN) if private.match(a) and not a.startswith("172.31.")]
+    return [f"{scheme}://{a}:{port}/" for a in sorted(OWN) if private.match(a) and not a.startswith("172.31.")]
 
 
 _mac_cache: dict[str, tuple[float, str | None]] = {}

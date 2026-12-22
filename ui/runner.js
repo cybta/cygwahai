@@ -130,7 +130,7 @@
     if (currentChat() === chat) renderMessages();
     // He fixed a bug the self-check caught: remember the mistake (notebook/mistakes.md),
     // so it's shown to him in later chats and study sessions.
-    if (!failed.length && chat.lastFail) {
+    if (!failed.length && chat.lastFail && !chat.private) {   // private chats teach him nothing
       fetch('/api/notebook/mistake', { method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(chat.lastFail) }).catch(() => {});
       chat.lastFail = null;

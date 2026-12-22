@@ -126,6 +126,56 @@ def delete_path(path: str) -> dict:
     return {"path": rel(p), "backup": backup}
 
 
+# ---------- Git: a local commit after each round of his changes ----------
+GITIGNORE = "node_modules/\ndist/\n.vite/\n.godot/\n*.log\n"
+
+
+def _git(folder: str, *args: str) -> subprocess.CompletedProcess:
+    # His own name on commits, never yours; local only (nothing here pushes).
+    return subprocess.run(["git", "-c", "user.name=Cygwah", "-c", "user.email=cygwah@localhost",
+                           "-c", "core.autocrlf=false", *args], cwd=folder, capture_output=True, text=True,
+                          timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+
+
+def commit(path: str, message: str) -> dict:
+    """Commits everything in the project folder `path` (top folder in the workspace)."""
+    top = os.path.normpath(path or ".").replace("\\", "/").split("/")[0]
+    if top in (".", "", BACKUP_DIR):
+        raise ActionError("Commits are made per project folder, not for the whole workspace.")
+    folder = inside(top)
+    if not os.path.isdir(folder):
+        raise ActionError(f"No project folder '{top}'.")
+    if not os.path.isdir(os.path.join(folder, ".git")):
+        if not os.path.exists(os.path.join(folder, ".gitignore")):
+            with open(os.path.join(folder, ".gitignore"), "w", encoding="utf-8") as f:
+                f.write(GITIGNORE)
+        r = _git(folder, "init", "-q")
+        if r.returncode:
+            raise ActionError("git init failed: " + r.stderr.strip()[:200])
+    _git(folder, "add", "-A")
+    if not _git(folder, "status", "--porcelain").stdout.strip():
+        return {"project": top, "commit": None, "note": "nothing changed"}
+    r = _git(folder, "commit", "-q", "-m", (message.strip() or "changes")[:200])   # author: Cygwah
+    if r.returncode:
+        raise ActionError("git commit failed: " + (r.stderr or r.stdout).strip()[:200])
+    sha = _git(folder, "rev-parse", "--short", "HEAD").stdout.strip()
+    files = _git(folder, "show", "--stat", "--format=", "HEAD").stdout.strip().splitlines()
+    return {"project": top, "commit": sha, "summary": files[-1].strip() if files else ""}
+
+
+def undo_commit(project: str, sha: str) -> dict:
+    """Undoes one of his commits with a new 'revert' commit (history stays, nothing is lost)."""
+    folder = inside(os.path.normpath(project).split(os.sep)[0])
+    if not re.fullmatch(r"[0-9a-f]{4,40}", sha or ""):
+        raise ActionError("Bad commit id.")
+    r = _git(folder, "revert", "--no-edit", sha)
+    if r.returncode:
+        _git(folder, "revert", "--abort")
+        raise ActionError("Couldn't undo automatically (later changes touch the same lines): " +
+                          (r.stderr or r.stdout).strip()[:200])
+    return {"project": project, "reverted": sha, "commit": _git(folder, "rev-parse", "--short", "HEAD").stdout.strip()}
+
+
 # ---------- Commands ----------
 class Job:
     def __init__(self, cmd: str, cwd: str):
@@ -195,6 +245,13 @@ def to_powershell(cmd: str) -> str:
         out.append(c)
         i += 1
     return re.sub(r"(?im)^(\s*|.*;\s*)mkdir\s+-p\b", r"\1mkdir -Force", "".join(out))
+
+
+def run_fixed(cmd: str, folder: str) -> dict:
+    """A command the bridge itself chose (voice-tools' generate), in a folder outside the workspace."""
+    job = Job(cmd, folder)
+    JOBS[job.id] = job
+    return job.view()
 
 
 def run(cmd: str, cwd: str = ".") -> dict:

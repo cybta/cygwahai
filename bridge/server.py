@@ -45,6 +45,8 @@ import sandbox  # noqa: E402  (bridge/sandbox.py: runs code snippets in a locked
 import notebook  # noqa: E402  (bridge/notebook.py: what he learned in study mode)
 import study  # noqa: E402  (bridge/study.py: study mode)
 import store  # noqa: E402  (bridge/store.py: chats and memory on the PC)
+import voicetools  # noqa: E402  (bridge/voicetools.py: dialogue for voice-tools projects)
+import screenshot  # noqa: E402  (bridge/screenshot.py: pictures of his running apps)
 
 PORT = int(os.environ.get("CYGWAH_PORT", "5002"))   # override only for testing
 UI_DIR = os.path.join(LCLAI, "ui")
@@ -128,7 +130,8 @@ async def gate(request: Request, call_next):
 @app.get("/api/network")
 def network_info(request: Request):
     return {"remote": network.is_remote(request.client.host if request.client else ""),
-            "enabled": network.ENABLED, "urls": network.lan_urls(PORT) if network.ENABLED else []}
+            "enabled": network.ENABLED,
+            "urls": network.lan_urls(network.NET_PORT, "https") if network.ENABLED else []}
 
 
 @app.api_route("/kobold/{path:path}", methods=["GET", "POST"])
@@ -192,7 +195,7 @@ async def transcribe(request: Request):
 def _guard(request: Request):
     # Same-origin only: the page's own address (127.0.0.1, or this PC's network address
     # when used from a phone). Another website open in the browser has another origin.
-    if request.headers.get("origin") != f"http://{request.headers.get('host', '')}":
+    if request.headers.get("origin") != f"{request.url.scheme}://{request.headers.get('host', '')}":
         raise HTTPException(403, "Only the Cygwah page can use this.")
 
 
@@ -304,6 +307,59 @@ async def act_delete(request: Request):
 @app.post("/api/actions/run")
 async def act_run(request: Request):
     return await _act(request, lambda cmd, cwd: actions.run(cmd, cwd or "."), "cmd", "cwd")
+
+
+@app.post("/api/actions/commit")
+async def act_commit(request: Request):
+    return await _act(request, actions.commit, "path", "message")
+
+
+@app.post("/api/actions/undo")
+async def act_undo(request: Request):
+    return await _act(request, actions.undo_commit, "project", "commit")
+
+
+@app.get("/api/actions/voice/projects")
+def voice_projects(request: Request):
+    _token(request)
+    try:
+        return {"projects": voicetools.projects()}
+    except (OSError, ValueError):
+        return {"projects": []}
+
+
+@app.post("/api/actions/voice/add")
+async def voice_add(request: Request):
+    _act_guard(request)
+    b = await request.json()
+    try:
+        return await run_in_thread(voicetools.add_lines, str(b.get("project", "")), str(b.get("chapter", "")),
+                                   str(b.get("event", "")), list(b.get("lines", []))[:80], str(b.get("description", "")))
+    except voicetools.VoiceError as e:
+        raise HTTPException(422, str(e))
+
+
+@app.post("/api/actions/voice/generate")
+async def voice_generate(request: Request):
+    """Runs voice-tools' `voice generate` for the project (new and changed lines only)."""
+    _act_guard(request)
+    b = await request.json()
+    try:
+        cmd, folder = voicetools.generate_command(str(b.get("project", "")))
+    except voicetools.VoiceError as e:
+        raise HTTPException(422, str(e))
+    return actions.run_fixed(cmd, folder)
+
+
+@app.post("/api/actions/screenshot")
+async def act_screenshot(request: Request):
+    """A picture of one of his running apps (bridge/screenshot.py): localhost only."""
+    _act_guard(request)
+    b = await request.json()
+    try:
+        return await run_in_thread(screenshot.take, str(b.get("url", "")))
+    except screenshot.ShotError as e:
+        raise HTTPException(422, str(e))
 
 
 @app.post("/api/actions/sandbox")
@@ -444,12 +500,28 @@ if __name__ == "__main__":
         print(f"Cygwah's ears are already running at http://127.0.0.1:{PORT}/")
         sys.exit(0)
     print(f"Cygwah page + speech-to-text at http://127.0.0.1:{PORT}/  (close this window to stop)")
-    if network.ENABLED:
-        print(f"On the home network (allowed devices + password): {'  '.join(network.lan_urls(PORT))}")
-        print(f"  Allowed MACs: {', '.join(sorted(network.ALLOWED))}")
+    import asyncio
     import atexit
+    import tls
     atexit.register(actions.stop_all)       # dev servers Cygwah started stop with the ears
     print(f"Actions workspace: {actions.WORKSPACE}")
-    # Listens on the network only when config.json turns it on; otherwise this PC only.
-    host = os.environ.get("CYGWAH_HOST") or ("0.0.0.0" if network.ENABLED else "127.0.0.1")   # override: tests
-    uvicorn.run(app, host=host, port=PORT, log_level="warning")
+    # This PC: plain http on 127.0.0.1. The home network (only when config.json turns it on):
+    # https on the next port, so phones may use the microphone; or plain http without OpenSSL.
+    servers = [uvicorn.Config(app, host="127.0.0.1", port=PORT, log_level="warning")]
+    net_host = os.environ.get("CYGWAH_HOST") or "0.0.0.0"                # override: tests stay on this PC
+    if network.ENABLED:
+        pair = tls.ensure([u.split("//")[1].split(":")[0] for u in network.lan_urls(PORT)])
+        if pair:
+            servers.append(uvicorn.Config(app, host=net_host, port=network.NET_PORT, log_level="warning",
+                                          ssl_certfile=pair[0], ssl_keyfile=pair[1]))
+            print(f"On the home network (allowed devices + password): "
+                  f"{'  '.join(network.lan_urls(network.NET_PORT, 'https'))}  (accept the certificate warning once)")
+        else:
+            servers[0] = uvicorn.Config(app, host=net_host, port=PORT, log_level="warning")
+            print(f"On the home network (no HTTPS: OpenSSL not found, so no microphone there): "
+                  f"{'  '.join(network.lan_urls(PORT))}")
+        print(f"  Allowed MACs: {', '.join(sorted(network.ALLOWED))}")
+
+    async def serve_all():
+        await asyncio.gather(*(uvicorn.Server(c).serve() for c in servers))
+    asyncio.run(serve_all())

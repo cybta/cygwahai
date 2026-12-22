@@ -35,12 +35,19 @@
     setTimeout(() => (saveBtn.textContent = 'Save memory'), 1500);
   };
 
-  function prompt() {
+  function prompt(chat) {
     let p = `\n\nMEMORY: lasting facts about ${USER_NAME} from earlier chats` +
       (facts.length ? `:\n${facts.map((f) => '- ' + f).join('\n')}\n` : ': none yet.\n') +
       `When you learn a NEW lasting fact about ${USER_NAME} (their projects, tools, setup or preferences), ` +
       'end your reply with:\n```remember\n<one short line>\n```\n' +
       'Only lasting facts worth knowing in future chats, never passwords or secrets, and not facts already listed.';
+    if (chat?.private) {                 // /incognito: use what he knows, learn nothing from it
+      p = p.replace(/When you learn a NEW[\s\S]*$/,
+        `THIS IS AN INCOGNITO CHAT: ${USER_NAME} started it with /incognito. It isn't saved anywhere (not in the browser, ` +
+        'not on the PC, not synced), nothing from it goes into your memory or notebook, and it disappears when the page is ' +
+        'refreshed or closed: you will not remember it in later chats. Never write remember blocks here. ' +
+        'If asked whether this chat is saved or remembered, say so plainly. You may still use the facts listed above.');
+    }
     if (mistakes.length && ['coder', 'webdev'].includes(settings.preset)) {
       p += `\n\nMistakes you made before (don't repeat them):\n${mistakes.map((m) => '- ' + m).join('\n')}`;
     }
@@ -50,6 +57,7 @@
   const strip = (text) => (text || '').replace(BLOCK, '').trim();
 
   async function afterReply(chat, msg) {
+    if (chat.private) return;           // private chat: nothing from it is remembered
     const found = [...(msg.content || '').matchAll(BLOCK)].map((x) => x[1].trim()).filter(Boolean).slice(0, 3);
     if (!found.length || location.protocol === 'file:') return;
     msg.remembered = [];

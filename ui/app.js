@@ -76,11 +76,12 @@ function presetValues(key) {
 }
 function save() {
   localStorage.setItem('lclai.settings', JSON.stringify(settings));
-  localStorage.setItem('lclai.current', JSON.stringify(currentId));
+  // Private chats (/ignore-conv) are never written anywhere: they live only in this page.
+  localStorage.setItem('lclai.current', JSON.stringify(currentChat()?.private ? null : currentId));
   // Images make chats big. If the browser's storage (~5 MB) is full, drop the full-size
   // copies of the oldest images (their thumbnails stay) until it fits.
   for (;;) {
-    try { return localStorage.setItem('lclai.chats', JSON.stringify(chats)); } catch (e) {
+    try { return localStorage.setItem('lclai.chats', JSON.stringify(chats.filter((c) => !c.private))); } catch (e) {
       const old = chats.slice().sort((a, b) => a.updated - b.updated)
         .flatMap((c) => c.messages).flatMap((m) => m.attachments || []).find((a) => a.dataUrl);
       if (!old) return console.warn('Could not save chats:', e);
@@ -89,8 +90,9 @@ function save() {
   }
 }
 const currentChat = () => chats.find((c) => c.id === currentId);
-function newChat() {
-  const c = { id: Date.now().toString(36), title: 'New chat', messages: [], updated: Date.now() };
+function newChat(isPrivate = false) {
+  const c = { id: Date.now().toString(36), title: isPrivate ? 'Incognito chat' : 'New chat', messages: [], updated: Date.now() };
+  if (isPrivate) c.private = true;
   chats.unshift(c);
   currentId = c.id;
   save();
@@ -138,7 +140,8 @@ function renderSidebar() {
     item.className = 'chat-item' + (c.id === currentId ? ' active' : '');
     const t = document.createElement('span');
     t.className = 't';
-    t.textContent = c.title;
+    t.textContent = (c.private ? '🕶 ' : '') + c.title;
+    if (c.private) item.title = 'Incognito chat: not saved, not remembered';
     const del = document.createElement('button');
     del.className = 'del';
     del.type = 'button';
@@ -251,6 +254,14 @@ function fillAssistant(row, m, isLast, streaming = false) {
 function renderMessages() {
   els.messages.innerHTML = '';
   const chat = currentChat();
+  if (chat?.private) {
+    const b = document.createElement('div');
+    b.className = 'private-banner';
+    b.textContent = "🕶 Incognito chat: it isn't saved anywhere and Cygwah won't remember anything from it. " +
+      "It's gone when you refresh or close this page.";
+    els.messages.appendChild(b);
+    if (!chat.messages.length) return;
+  }
   if (!chat || !chat.messages.length) return renderEmpty();
   chat.messages.forEach((m, i) => els.messages.appendChild(messageEl(m, i, i === chat.messages.length - 1)));
   scrollToBottom(true);
@@ -287,7 +298,7 @@ function replyTokens() {
 function buildContext(chat, refs = []) {
   // Keep the newest messages that fit in the context window, leaving room for the reply.
   const est = (s) => Math.ceil(s.length / 3.2) + 6;
-  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Memory.prompt() + window.Library.asPrompt(refs);
+  const system = (IDENTITY + ' ' + settings.systemPrompt).trim() + window.Actions.prompt(chat) + window.Memory.prompt(chat) + window.Library.asPrompt(refs);
   let budget = ctxLimit - replyTokens() - est(system) - 32;
   const picked = [];
   const history = chat.messages.slice(0, -1).filter((m) => !m.error);
@@ -302,9 +313,23 @@ function buildContext(chat, refs = []) {
   return picked;
 }
 
+// "/incognito" (or the older "/ignore-conv") starts a private chat: never saved (browser or PC), never synced, and
+// nothing from it is remembered (no memory facts, no notebook mistakes). Gone on refresh.
+const PRIVATE_CMD = /^\/(incognito|ignore-conv)\b\s*/i;
+
 async function send(text) {
   text = (text ?? els.input.value).trim();
   if (busy || window.Attach.pending()) return;
+  if (PRIVATE_CMD.test(text)) {
+    text = text.replace(PRIVATE_CMD, '').trim();
+    const cur = currentChat();
+    if (cur && !cur.messages.length) chats = chats.filter((c) => c !== cur);   // replace an empty "New chat"
+    if (!cur?.private || cur.messages.length) newChat(true);
+    els.input.value = '';
+    autosize();
+    renderAll();
+    if (!text && !window.Attach.count()) return;          // just the command: wait for the first message
+  }
   const attachments = window.Attach.take();
   if (!text && !attachments.length) return;
   const chat = currentChat() || newChat();

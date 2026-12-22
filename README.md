@@ -26,6 +26,12 @@ Close the KoboldCpp window to stop the AI. The minimized **Cygwah ears** window
   ending a reply with a ```` ```remember ```` block; it's saved right away and shown
   under the reply with **Forget**. Edit the list in ⚙ Settings → Memory.
 - He calls you **Don Charo** (`USER_NAME` in `ui/app.js`), and he's Cygwah (`AI_NAME`).
+- **Incognito chats:** start a message with **`/incognito`** (e.g. `/incognito how do I…`; the older `/ignore-conv` works too).
+  That chat (🕶 in the sidebar) is never saved (not in the browser, not in `chats\`, not
+  synced), and nothing from it is remembered: no memory facts, no notebook mistakes, and
+  git commits from it get a generic message. It's gone when you refresh or close the page.
+  He still uses what he already knew. KoboldCpp keeps the last conversation in its
+  memory (RAM) until the next one replaces it, but never writes it to disk.
 - Mistakes the self-check catches in normal chats are added to `notebook\mistakes.md`
   too, and his recent mistakes are shown to him in Coder and Web Dev.
 - `chats\` and `memory.md` are in `.gitignore`.
@@ -193,25 +199,46 @@ shows the format):
                "password": "…" } }
 ```
 
-Then open **http://192.168.50.16:5002** on the device (the ears window prints the
-address). The browser asks for a password once: any user name, the password from
-`config.json`.
+Then open **https://192.168.50.16:5003** on the device (the ears window prints the
+address). It's https so the microphone works there too: the certificate is made on
+this PC (`certs\`, by Git's OpenSSL) and signed by itself, so the browser warns once;
+accept it. Then it asks for a password once: any user name, the password from
+`config.json`. On the PC itself, http://127.0.0.1:5002 stays as it was.
 
 - Only devices whose MAC address is in `allowedMacs` get in (looked up in this PC's
   ARP table, so only devices on the same home network). Others see "not allowed"
   with their MAC, and the attempt is logged in the ears window.
 - Then the password. A MAC address is easy to fake on the same Wi-Fi, so the
   password is the real lock. 10 wrong tries lock that device out for 5 minutes.
-- **Network devices get the chat only:** no Actions (files and commands), and the
-  microphone doesn't work there (browsers allow it only on https pages and on the PC).
-  Typing, files and images work.
+- **Network devices get the chat only:** no Actions (files and commands). Typing,
+  files, images and (over https) the microphone work.
 - KoboldCpp stays private to the PC: the ears server passes the chat on to it.
 - Each device keeps its own chat list.
 - Both MACs above are "private" Wi-Fi addresses. Keep that setting fixed for the
   home network on the phone, or the device gets blocked when the address changes.
-- Windows Firewall must allow port 5002 on the Private network, once (as admin):
-  `New-NetFirewallRule -DisplayName "Cygwah (home network)" -Direction Inbound -Protocol TCP -LocalPort 5002 -Profile Private -RemoteAddress LocalSubnet -Action Allow`
+- Windows Firewall must allow port 5003 on the Private network, once (as admin):
+  `New-NetFirewallRule -DisplayName "Cygwah (home network)" -Direction Inbound -Protocol TCP -LocalPort 5003 -Profile Private -RemoteAddress LocalSubnet -Action Allow`
 - Turn it off with `"enabled": false`, then restart.
+
+## More tools
+
+- **Git in his projects:** after each round of file changes he makes a local commit in
+  that project folder (author "Cygwah", never your name; a `.gitignore` is added for new
+  repos). The card shows **📦 Saved as commit abc123 … Undo**. Undo makes a "revert"
+  commit, so nothing is lost. Nothing is ever pushed; a `git push` command always asks.
+- **Dialogue for your voice-tools projects:** ask for lines ("write 4 lines where Tony
+  apologizes to Grandpa") and he answers with a 🎙 card listing them. **Apply** adds them
+  to `C:\cybta\voice-tools\projects\<project>.json` (characters must exist; numbering
+  continues; new events are created; the project file is backed up to
+  `backups\voice-tools\` first). **🔊 Generate voices** then runs voice-tools for the new
+  lines. Every change asks you: it's outside his workspace.
+- **📸 Look at it:** a running dev server's card can take a screenshot of the app
+  (headless Edge with an empty profile, localhost only). With the 👁 Everyday model,
+  **Ask Cygwah to check it** sends it to him to spot and fix layout problems.
+- **Night school:** `night-school.bat [hours] [subjects]` (e.g. `night-school.bat 3 web`,
+  `night-school.bat 2 godot`) starts Cygwah with the coding model, studies, writes the
+  report and closes what it started. Log: `logs\night-school.log`. To run it every
+  night, add it to Windows Task Scheduler (Cygwah can do it if you ask).
 
 ## How it fits together
 
@@ -255,6 +282,11 @@ environment and its Whisper weights.
 | `ui/sync.js` | Keeps the browser's chats in step with `chats\` on the PC |
 | `ui/models.js` | The model switch behind the model name at the top |
 | `bridge/store.py` | Chats and memory on the PC |
+| `bridge/tls.py` | The HTTPS certificate for the home network |
+| `bridge/voicetools.py` | Adding dialogue to voice-tools projects |
+| `bridge/screenshot.py` | Screenshots of his running apps |
+| `bridge/nightschool.py` / `night-school.bat` | Night school |
+| `ui/voicelines.js` | The 🎙 dialogue cards |
 | `profiles/*.kcpps` | KoboldCpp settings for each model (admin mode switches between them) |
 | `config.json` | Your settings (network access). Not in git; see `config.example.json` |
 | `ui/attach.js` | Attachments: reading, shrinking images, fitting them in memory |

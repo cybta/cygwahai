@@ -22,7 +22,7 @@
   async function upload() {
     const ids = new Set(chats.map((c) => c.id));
     for (const c of chats) {
-      if (!c.messages.length) continue;               // an empty "New chat" stays local
+      if (!c.messages.length || c.private) continue;  // empty or incognito chats stay off the PC
       const fp = print(c);
       if (sent.get(c.id) === fp) continue;
       try {

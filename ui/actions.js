@@ -11,7 +11,7 @@
 (function () {
   const AUTO = new Set(['cd', 'list', 'read']);
   const MAX_STEPS = 25;
-  const OPEN = /^```(run|list|read|write|append|delete)(?![\w-])[ \t]*(.*)$/;
+  const OPEN = /^```(run|list|read|write|append|delete|voicelines)(?![\w-])[ \t]*(.*)$/;
   const CD_ONLY = /^(?:cd|chdir|Set-Location)(?:\s+-Path)?\s+["']?([^"';&|]+?)["']?\s*;?$/i;
   const CD_FIRST = /^(?:cd|chdir|Set-Location)\s+["']?([^"';&|\s]+)["']?\s*(?:&&|;)\s*([\s\S]+)$/i;
   let info = null;                 // { workspace, token } from the bridge
@@ -75,6 +75,7 @@
       const j = await r.json();
       if (!r.ok) { note.textContent = j.detail || 'Unavailable.'; toggle.disabled = true; return; }   // e.g. from a phone
       info = j;
+      window.VoiceLines.init(api);              // voice-tools projects he can write dialogue for
       note.textContent = `Workspace: ${info.workspace}. He can't touch anything outside it.`;
     } catch {
       note.textContent = 'Unavailable: the ears server is not running.';
@@ -119,7 +120,8 @@
       `Create and change files ONLY with ${F}write, never with echo, Set-Content or other commands. ` +
       `A reply holds at most about ${Math.floor(replyTokens() / 9)} lines of code. For a longer file, write the first part ` +
       `(about 120 lines) with ${F}write, then add the rest with ${F}append <same path> blocks, one per reply. ` +
-      `Use PowerShell syntax (mkdir name, not mkdir -p).`;
+      `Use PowerShell syntax (mkdir name, not mkdir -p).` +
+      window.VoiceLines.prompt(chat?.messages.filter((m) => m.role === 'user' && !m.kind).at(-1)?.content);
   }
 
   // ---------- Reading his reply ----------
@@ -181,6 +183,8 @@
         if (cd) { cdStep(cd[1], truncated); cmd = ''; }
         while ((cd = CD_FIRST.exec(cmd))) { cdStep(cd[1], false); cmd = cd[2].trim(); }   // "cd x && npm i"
         if (cmd) actions.push({ type, cmd, truncated });
+      } else if (type === 'voicelines') {
+        actions.push({ type, ...window.VoiceLines.parse(head, body), truncated });
       } else if (type === 'write' || type === 'append') {
         let path = head.trim(), content = body;
         if (!path) { const nl = body.indexOf('\n'); path = body.slice(0, nl).trim(); content = body.slice(nl + 1); }
@@ -199,7 +203,8 @@
   }
   const has = (m) => list(m).length > 0;
   const displayText = (m) => (has(m) ? parseAll(m.content).before : m.content);
-  const label = (a) => (a.type === 'run' ? `run \`${a.cmd.split('\n')[0]}\`` : a.type === 'cd' ? `cd ${a.to}` : `${a.type} ${a.path}`);
+  const label = (a) => (a.type === 'run' ? `run \`${a.cmd.split('\n')[0]}\`` : a.type === 'cd' ? `cd ${a.to}`
+    : a.type === 'voicelines' ? `voicelines ${a.project} > ${a.event}` : `${a.type} ${a.path}`);
 
   // Fixes a step's folder and path from the chat's current folder, just before it runs.
   function resolve(chat, a) {
@@ -207,7 +212,7 @@
     a.resolved = true;
     const cwd = chat.cwd || '.';
     if (a.type === 'run') a.cwd = cwd;
-    else if (a.type !== 'cd') a.path = inCwd(cwd, a.path);
+    else if (a.type !== 'cd' && a.type !== 'voicelines') a.path = inCwd(cwd, a.path);
   }
 
   // ---------- The queue ----------
@@ -291,7 +296,9 @@
         a.result = `[${label(a)}: skipped because an earlier step stopped]`;
       }
     }
-    const text = msg.actions.map((a) => a.result).filter(Boolean).join('\n\n');
+    await commitChanges(chat, msg);
+    const text = msg.actions.map((a) => a.result).filter(Boolean).join('\n\n') +
+      (msg.commits?.length ? '\n\n' + msg.commits.map((c) => `[Saved as git commit ${c.commit} in ${c.project}/]`).join('\n') : '');
     chat.messages.push({ role: 'user', kind: 'result', content: text || '[No results]' });
     chat.steps = (chat.steps || 0) + 1;
     save();
@@ -304,6 +311,50 @@
       return;
     }
     await generate(chat);
+  }
+
+  // After a round of file changes: one local git commit per project folder he touched,
+  // so every change can be seen and undone (actions.py; his name on it, never pushed).
+  async function commitChanges(chat, msg) {
+    const projects = [...new Set(msg.actions.filter((a) => fileStep(a) && a.status === 'done')
+      .map((a) => projectOf(a.path)).filter((p) => p !== '.'))];
+    if (!projects.length) return;
+    // A private chat's words stay out of the project's history too.
+    const ask = chat.private ? 'Changes from an incognito chat'
+      : chat.messages.filter((m) => m.role === 'user' && !m.kind).at(-1)?.content || 'changes';
+    msg.commits = [];
+    for (const p of projects) {
+      try {
+        const r = await api('commit', { path: p, message: ask.split('\n')[0].slice(0, 80) });
+        if (r.commit) msg.commits.push(r);
+      } catch (e) { msg.commits.push({ project: p, error: e.message }); }
+    }
+    save();
+  }
+
+  function commitsEl(m) {
+    const el = document.createElement('div');
+    el.className = 'mem-note';
+    for (const c of m.commits) {
+      const row = document.createElement('div');
+      if (c.error) { row.textContent = `📦 Couldn't commit ${c.project}/: ${c.error}`; el.appendChild(row); continue; }
+      row.textContent = c.undone ? `↩ Undid commit ${c.commit} in ${c.project}/ ` : `📦 Saved as commit ${c.commit} in ${c.project}/ (${c.summary || 'changes'}) `;
+      if (!c.undone) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.textContent = 'Undo';
+        b.title = 'Reverts this commit with a new one: nothing is lost';
+        b.onclick = async () => {
+          b.disabled = true;
+          try { await api('undo', { project: c.project, commit: c.commit }); c.undone = true; }
+          catch (e) { c.error = e.message; }
+          save(); rerender(chatOf(m));
+        };
+        row.appendChild(b);
+      }
+      el.appendChild(row);
+    }
+    return el;
   }
 
   async function perform(chat, msg, a) {
@@ -330,6 +381,8 @@
         const r = await api('write', { path: a.path, content: a.content });
         a.done = r.backup ? `Saved. The old version is backed up in ${r.backup}` : 'Created.';
         a.result = `[Result: wrote ${r.path} (${r.bytes} bytes)]`;
+      } else if (a.type === 'voicelines') {
+        a.result = await window.VoiceLines.perform(a);
       } else if (a.type === 'append') {
         const r = await api('append', { path: a.path, content: a.content });
         a.done = `Added ${a.content.split('\n').length - 1} lines.`;
@@ -394,6 +447,7 @@
     const w = [];
     if (/\b(npm|pnpm|yarn)\s+(i|install|add|create|update|up)\b|\bnpx\b|\bnpm\s+init\s+\S|git\s+clone|curl|wget|Invoke-WebRequest|\biwr\b/i.test(cmd)) w.push('🌐 Downloads from the internet');
     if (/\b(rm|del|erase|rmdir|rd|Remove-Item|format|Clear-Content)\b/i.test(cmd)) w.push('⚠ Deletes files');
+    if (/\bgit\s+(push|remote\s+add)\b|\bgh\s+(repo|pr|release)\b/i.test(cmd)) w.push('⚠ Uploads to the internet (GitHub or another remote)');
     if (/\b(reg|Set-ItemProperty|Set-ExecutionPolicy|shutdown|Restart-Computer|Stop-Process|taskkill|sc\.exe|netsh|Start-Process)\b/i.test(cmd)) w.push('⚠ Changes system settings or other programs');
     if (/[A-Za-z]:[\\/]|\.\.[\\/]|~[\\/]|\$env:|%\w+%/.test(cmd)) w.push('⚠ Mentions a path outside the workspace: check it carefully');
     return w;
@@ -418,6 +472,7 @@
     wrap.className = 'act-list';
     const acts = list(m);
     acts.forEach((a, i) => wrap.appendChild(card(m, a, acts.slice(i + 1))));
+    if (m.commits?.length) wrap.appendChild(commitsEl(m));
     return wrap;
   }
 
@@ -427,7 +482,7 @@
     el.dataset.act = a.key;
     const where = a.type === 'run' ? (a.cwd && a.cwd !== '.' ? ` in ${a.cwd}/` : ' in the workspace') : '';
     const title = { cd: '📂 Go to ' + (a.path || a.to), run: '⚡ Run a command' + where, list: '📁 List ' + a.path, read: '📄 Read ' + a.path,
-      write: '✏ Write ' + a.path, append: '➕ Add to the end of ' + a.path, delete: '🗑 Delete ' + a.path }[a.type];
+      write: '✏ Write ' + a.path, append: '➕ Add to the end of ' + a.path, voicelines: '🎙 Add dialogue to ' + (a.project || 'a voice project'), delete: '🗑 Delete ' + a.path }[a.type];
     el.innerHTML = `<div class="act-head"><b>${esc(title)}</b><span class="act-status">${LABEL[a.status] || a.status}</span></div>`;
     const pending = a.status === 'pending' && !m.finished;
     const more = after.filter((x) => x.status === 'queued' && !AUTO.has(x.type)).length;
@@ -463,12 +518,14 @@
         if (a.status === 'running') row.push(['Keep running in the background', 'ghost', () => { a.background = true; }]);
         if (a.status === 'running' || a.status === 'background') {
           for (const u of a.urls || []) row.push(['Open ' + u, 'primary', () => window.open(u, '_blank', 'noopener')]);
+          if (a.urls?.length) row.push(['📸 Look at it', 'ghost', () => shoot(m, a)]);
           row.push(['Stop', 'ghost', async () => {
             try { await api(`stop/${a.jobId}`, {}); } catch { /* already gone */ }
             a.status = 'stopped'; save(); rerender(chatOf(m));
           }]);
         }
         if (row.length) el.appendChild(buttons(row));
+        if (a.shot) el.appendChild(shotEl(m, a));
       }
     } else if (a.type === 'write' || a.type === 'append') {
       const box = document.createElement('div');
@@ -482,6 +539,9 @@
       } else if (a.done) {
         box.innerHTML = `<div class="act-note">${esc(a.done)} ${a.content.split('\n').length} lines.</div>`;
       }
+    } else if (a.type === 'voicelines') {
+      window.VoiceLines.body(a, el, () => rerender(chatOf(m)));
+      if (pending) el.appendChild(buttons([['Apply', 'primary', () => go(false)], ['Reject', 'ghost', no], ...allBtn]));
     } else if (a.type === 'delete' && pending) {
       el.insertAdjacentHTML('beforeend', '<div class="act-warn">A backup copy is kept in .cygwah-backup</div>');
       el.appendChild(buttons([['Delete', 'primary danger', () => go(false)], ['Keep it', 'ghost', no], ...allBtn, ...trustBtn]));
@@ -490,6 +550,44 @@
     }
     if (a.error) el.insertAdjacentHTML('beforeend', `<div class="act-warn bad">${esc(a.error)}</div>`);
     return el;
+  }
+
+  // ---------- Screenshots of his running app (bridge/screenshot.py) ----------
+  async function shoot(m, a) {
+    a.shot = { loading: true };
+    rerender(chatOf(m));
+    try { a.shot = await api('screenshot', { url: a.urls[0] }); } catch (e) { a.shot = { error: e.message }; }
+    save();
+    rerender(chatOf(m));
+  }
+
+  function shotEl(m, a) {
+    const box = document.createElement('div');
+    box.className = 'act-shot';
+    if (a.shot.loading) { box.textContent = 'Taking a screenshot…'; return box; }
+    if (a.shot.error) { box.textContent = '📸 ' + a.shot.error; return box; }
+    const img = document.createElement('img');
+    img.src = a.shot.dataUrl;
+    img.alt = 'Screenshot of ' + a.shot.url;
+    box.appendChild(img);
+    const ask = document.createElement('button');
+    ask.type = 'button';
+    ask.className = 'ghost';
+    ask.textContent = modelVision ? '👁 Ask Cygwah to check it' : '👁 Switch to Everyday to let him see it';
+    ask.disabled = !modelVision || busy;
+    ask.onclick = () => {
+      // The screenshot goes to him as an image attachment, with what to look for.
+      const chat = chatOf(m);
+      chat.messages.push({ role: 'user', content: `Here's a screenshot of the app you built (${a.shot.url}). ` +
+        'Does it look right and match what I asked for? Point out anything broken, misaligned or ugly, then fix it.',
+        attachments: [{ kind: 'image', name: 'screenshot.png', dataUrl: a.shot.dataUrl, thumb: a.shot.dataUrl,
+          w: a.shot.width, h: a.shot.height, tokens: 520, info: `${a.shot.width}×${a.shot.height}` }] });
+      onUserMessage(chat);
+      save();
+      generate(chat);
+    };
+    box.appendChild(ask);
+    return box;
   }
 
   function showOutput(a) {
