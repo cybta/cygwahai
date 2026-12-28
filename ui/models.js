@@ -8,6 +8,9 @@
     'everyday.kcpps': { name: '👁 Everyday', hint: 'Qwen3-VL 4B · sees images · fast · unfiltered', match: /VL/i },
     'coder.kcpps': { name: '💻 Coder', hint: 'Qwen3-Coder 30B · much better code · needs ~16 GB free RAM', match: /Coder/i },
   };
+  if (/Mac/.test(navigator.platform)) {      // start-mac.sh: the settings files in profiles/mac/
+    Object.assign(PROFILES['coder.kcpps'], { hint: 'Qwen3.5 9B · better code · no images', match: /Qwen3\.5-9B/i });
+  }
   if (!ON_PC || location.protocol === 'file:') return;
   let menu = null;
 
@@ -23,7 +26,7 @@
     menu.className = 'popover';
     const current = els.statusText.textContent;
     if (!files.length) {
-      menu.innerHTML = '<div class="pop-note">Model switching needs Cygwah started with start.bat (and the model loaded).</div>';
+      menu.innerHTML = '<div class="pop-note">Model switching needs Cygwah started with start.bat or start-mac.sh (and the model loaded).</div>';
     }
     for (const f of files) {
       const p = PROFILES[f] || { name: f.replace('.kcpps', ''), hint: '' };

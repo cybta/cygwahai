@@ -27,6 +27,7 @@ SOURCES = {
     "typescript": ("TypeScript", "https://www.typescriptlang.org/docs/"),
     "tailwind": ("Tailwind", "https://tailwindcss.com/docs/"),
     "godot": ("Godot", "https://docs.godotengine.org/en/4.8/"),
+    "sqlite": ("SQLite", "https://sqlite.org/"),
 }
 
 
@@ -231,6 +232,8 @@ def read_page(src: str, path: str, rel: str):
         ref = SOURCES[src][1] + os.path.splitext(os.path.basename(rel))[0]
     else:
         ref = SOURCES[src][1] + os.path.splitext(rel.replace("\\", "/"))[0]
+    if src == "sqlite":
+        ref += ".html"
     title = meta.get("title") or os.path.splitext(os.path.basename(rel))[0].replace("-", " ")
     if meta.get("description"):
         text = meta["description"] + "\n\n" + text

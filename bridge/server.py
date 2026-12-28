@@ -19,11 +19,13 @@ import sys
 HERE = os.path.dirname(os.path.abspath(__file__))
 LCLAI = os.path.dirname(HERE)
 VOICE_TOOLS = os.environ.get("VOICE_TOOLS", r"C:\cybta\voice-tools")
-sys.path.insert(0, VOICE_TOOLS)
-
-from voicetool import privacy  # noqa: E402  (first: sets HF_HOME, blocks the network)
-
-privacy.lock()
+HAS_VOICE_TOOLS = os.path.isdir(os.path.join(VOICE_TOOLS, "voicetool"))
+if HAS_VOICE_TOOLS:
+    sys.path.insert(0, VOICE_TOOLS)
+    from voicetool import privacy  # noqa: E402  (first: sets HF_HOME, blocks the network)
+    privacy.lock()
+else:       # no voice-tools (e.g. on a Mac): no network lock, only keep Hugging Face offline
+    os.environ["HF_HUB_OFFLINE"] = "1"
 
 import io  # noqa: E402
 import socket  # noqa: E402
@@ -51,7 +53,8 @@ import screenshot  # noqa: E402  (bridge/screenshot.py: pictures of his running 
 
 PORT = int(os.environ.get("CYGWAH_PORT", "5002"))   # override only for testing
 UI_DIR = os.path.join(LCLAI, "ui")
-WEIGHTS = os.path.join(VOICE_TOOLS, "models", "seed-vc", "whisper-small")
+WEIGHTS = (os.path.join(VOICE_TOOLS, "models", "seed-vc", "whisper-small") if HAS_VOICE_TOOLS
+           else os.path.join(LCLAI, "models", "whisper-small"))
 TOKENIZER = os.path.join(LCLAI, "models", "whisper-small-tokenizer")
 SR = 16000
 MAX_SECONDS = 30            # Whisper hears 30 s at a time
@@ -376,7 +379,7 @@ async def study_start(request: Request):
     """Study mode (bridge/study.py): he studies for `minutes`, then stops by himself."""
     _act_guard(request)
     body = await request.json()
-    return study.STUDY.start(float(body.get("minutes", 60)), [str(f) for f in body.get("focus", [])][:5])
+    return study.STUDY.start(float(body.get("minutes", 60)), [str(f) for f in body.get("focus", [])][:8])
 
 
 @app.get("/api/actions/study/status")
@@ -523,6 +526,7 @@ if __name__ == "__main__":
     import asyncio
     import atexit
     import tls
+    notebook.rebuild_index()                # picks up lessons added or edited by hand
     atexit.register(actions.stop_all)       # dev servers Cygwah started stop with the ears
     print(f"Actions workspace: {actions.WORKSPACE}")
     # This PC: plain http on 127.0.0.1. The home network (only when config.json turns it on):

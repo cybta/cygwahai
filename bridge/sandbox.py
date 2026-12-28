@@ -12,6 +12,7 @@ import re
 import secrets
 import shutil
 import subprocess
+import sys
 import time
 
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sandbox")
@@ -64,7 +65,7 @@ def run_gdscript(code: str, timeout: float = 25.0) -> dict:
     t0, timed_out, lines = time.time(), False, []
     p = subprocess.Popen([GODOT, "--headless", "--no-header", "--path", box, "--script", "res://main.gd"],
                          cwd=box, stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL,
-                         creationflags=subprocess.CREATE_NO_WINDOW)
+                         creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
     import threading
     reader = threading.Thread(target=lambda: lines.extend(iter(p.stdout.readline, b"")), daemon=True)
     reader.start()
@@ -100,7 +101,27 @@ def run_gdscript(code: str, timeout: float = 25.0) -> dict:
             "timedOut": timed_out, "seconds": round(time.time() - t0, 2)}
 
 
+# ---------- SQL (SQLite) ----------
+def run_sql(code: str, timeout: float = 10.0) -> dict:
+    """An empty in-memory database in a separate Python (bridge/sqlrun.py): no files."""
+    runner = os.path.join(os.path.dirname(os.path.abspath(__file__)), "sqlrun.py")
+    t0 = time.time()
+    timed_out = False
+    try:
+        p = subprocess.run([sys.executable, "-I", runner], input=code.encode("utf-8"), capture_output=True,
+                           timeout=timeout, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
+        out, code_ = (p.stdout + p.stderr).decode("utf-8", "replace"), p.returncode
+    except subprocess.TimeoutExpired:
+        out, code_, timed_out = f"(stopped: ran longer than {timeout:.0f} s)", None, True
+    if len(out) > MAX_OUTPUT:
+        out = out[:MAX_OUTPUT] + "\n… (output cut)"
+    return {"ok": code_ == 0, "code": code_, "output": out.strip(), "timedOut": timed_out,
+            "seconds": round(time.time() - t0, 2)}
+
+
 def run(code: str, lang: str = "ts", timeout: float = 10.0) -> dict:
+    if (lang or "").lower() in ("sql", "sqlite"):
+        return run_sql(code, timeout)
     if (lang or "").lower() in ("gdscript", "gd"):
         return run_gdscript(code)
     ext = EXT.get((lang or "ts").lower())
@@ -120,7 +141,7 @@ def run(code: str, lang: str = "ts", timeout: float = 10.0) -> dict:
     timed_out = False
     try:
         p = subprocess.run(cmd, cwd=box, env=env, capture_output=True, timeout=timeout,
-                           stdin=subprocess.DEVNULL, creationflags=subprocess.CREATE_NO_WINDOW)
+                           stdin=subprocess.DEVNULL, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
         out, code_ = (p.stdout + p.stderr).decode("utf-8", "replace"), p.returncode
     except subprocess.TimeoutExpired as e:
         out = ((e.stdout or b"") + (e.stderr or b"")).decode("utf-8", "replace") + f"\n(stopped: ran longer than {timeout:.0f} s)"

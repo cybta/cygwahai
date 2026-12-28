@@ -1,6 +1,6 @@
 # Story characters
 
-One file per character, named after them (`mira-vasquez.md`). Cygwah never reads this
+One file per character, named after them (`cybta-saad.md`). Cygwah never reads this
 README as a character. Edit the files here in Notepad, or in ⚙ Settings → Characters.
 
 Start a story with the ones you want:

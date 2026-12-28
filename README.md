@@ -17,6 +17,43 @@ His name is **Cygwah**. Call him "Don Cygwah" and he plays along as a mafia don.
 Close the KoboldCpp window to stop the AI. The minimized **Cygwah ears** window
 (speech, files and docs) can be left open; the next start replaces it.
 
+On a Mac, see [On a Mac](#on-a-mac) below.
+
+## On a Mac
+
+For Apple silicon Macs (set up and tried on an M4 with 16 GB). Needs Python 3 and
+Node 22+; FFmpeg is optional (audio and video files).
+
+1. First time only (online): `./setup-mac.sh`. It downloads **both models**, KoboldCpp,
+   Whisper, the Python packages and the docs, SQLite's included (~10 GB). Safe to run again.
+2. `./start-mac.sh`, and leave the Terminal window open. The chat opens at
+   **http://127.0.0.1:5002**. Ctrl+C stops it.
+
+| | Everyday (starts first) | Coder |
+|---|---|---|
+| Model | Qwen3-VL-4B Instruct, abliterated (2.4 GB) | Qwen3.5-9B Q4_K_M (5.7 GB) |
+| Sees images | Yes | No (its image reader isn't installed) |
+| Unfiltered | Yes | No (stock model) |
+| Context | 8,192 tokens | 8,192 tokens |
+
+Click the model name at the top of the page to switch. The settings are in
+`profiles/mac/`; thinking is turned off for the 9B so it answers straight away.
+
+What differs from Windows:
+
+- **Works:** chat, memory, story characters, files, voice, the docs library and your
+  notebook lessons.
+- **Doesn't work:** Actions (files and commands use PowerShell): turn them off in
+  ⚙ Settings. Dialogue for voice-tools projects and screenshots need the Windows setup.
+- **Not tried yet:** study mode, phone access.
+- Without voice-tools there is no network lock. The server still listens on this
+  Mac only.
+- **Lessons you write yourself:** save `notebook/lessons/my-skill.md` with a `# Title`,
+  a `- Status: ✅` line and a `## Lesson` heading, then restart. It's used in Coder and
+  Web Dev when your question shares words with the title.
+- **In an editor:** point Continue (or any OpenAI-compatible tool) at
+  `http://127.0.0.1:5001/v1`. It talks to the model only, without memory or docs.
+
 ## Chats, memory and names
 
 - **Chats are saved on the PC** in `chats\` (one file each), so the PC and your phone
@@ -185,6 +222,12 @@ verified (2 after fixing their own failing checks). Use the coding model for stu
 the PC is busy (GPU and CPU) the whole time. He still doesn't change his model:
 the notebook is what makes him better next time.
 
+**SQL:** "study sql for 1 hour" (or "study web and sql for 3 hours"). The SQLite docs
+(public domain) are in the library. Lessons are verified by running them on an empty
+in-memory database (`bridge/sqlrun.py`), which can't open or write files; ▶ Run works on
+SQL code blocks too. It's SQLite's dialect, so other databases differ in places. With
+several subjects he takes turns between them, and the time is shared.
+
 ## Godot
 
 - **Docs:** the Godot 4.8 docs (tutorials + class reference, 11,700 sections) are in
@@ -293,6 +336,7 @@ environment and its Whisper weights.
 | `bridge/actions.py` | Workspace-locked files and commands, backups, the action key |
 | `bridge/network.py` | Home-network access: allowed MACs, password, lockout |
 | `bridge/sandbox.py` | Runs JS/TS snippets locked into a temporary folder |
+| `bridge/sqlrun.py` | Runs SQL on an empty in-memory database |
 | `bridge/study.py` | Study mode: the lesson loop, time limit, report |
 | `bridge/notebook.py` | The notebook: lessons, mistakes, progress, its search index |
 | `ui/runner.js` | ▶ Run / 👁 Preview, and the self-check after replies |
@@ -385,6 +429,7 @@ can check, edit or delete, and searched alongside the docs (see Study mode above
 - KoboldCpp: AGPL-3.0. Qwen3 models: Apache 2.0 (abliterated versions by huihui-ai).
 - MDN Web Docs: prose CC-BY-SA 2.5, code samples CC0.
 - TypeScript documentation: CC-BY-4.0.
+- SQLite documentation: public domain.
 - Tailwind CSS docs: no licence published. Kept for personal use only, and
   ignored by git so they aren't republished.
 - pypdf: BSD-3-Clause. Whisper (OpenAI): MIT.

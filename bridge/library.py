@@ -21,6 +21,7 @@ work works working help thing things something difference differences between co
 MAIN_HEADINGS = {"", "description", "syntax", "overview", "introduction", "basic usage", "examples"}
 
 PREFER = [
+    (re.compile(r"\bsql(ite)?\b|\bselect\b.+\bfrom\b|\b(inner|left) join\b|\bgroup by\b", re.I), "SQLite"),
     (re.compile(r"\bgodot|\bgdscript|\bgd\b|characterbody|\bnode2d\b|\bnode3d\b|_physics_process|_ready\b|@onready|@export", re.I), "Godot"),
     (re.compile(r"\btailwind|\btw\b", re.I), "Tailwind"),
     (re.compile(r"\btypescript|\bts\b|\btsconfig|\binterface\b|\bgeneric", re.I), "TypeScript"),

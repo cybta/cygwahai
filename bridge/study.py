@@ -70,6 +70,29 @@ func _init() -> void:
 Use tabs for indentation, Godot 4 syntax only (no Godot 3 like yield or onready var), and don't use files,
 the network, OS.execute, load() or preload()."""
 
+SQL_FORMAT = """Write exactly these three sections:
+
+## Lesson
+5 to 10 sentences in your own words about this SQL feature (SQLite dialect): what it is, when to use it, one common mistake.
+
+## Exercise
+One sentence: a small practical task about this topic.
+
+## Solution
+One ```sql code block: a complete SQLite script that runs on an empty database and checks itself. Use exactly this shape:
+```sql
+CREATE TABLE item (id INTEGER PRIMARY KEY, name TEXT, price INTEGER);
+INSERT INTO item (name, price) VALUES ('pen', 2), ('book', 12);
+
+-- solve the exercise here
+
+CREATE TABLE checks (ok INTEGER NOT NULL CHECK (ok = 1));
+-- one line per check, at least 3, each comparing a real query result with the expected value:
+INSERT INTO checks SELECT (SELECT count(*) FROM item WHERE price > 5) = 1;
+SELECT 'PASS';
+```
+Use your own tables that fit the exercise. Create every table you use. No ATTACH, no dot commands."""
+
 NOTES_FORMAT = """Write exactly these two sections:
 
 ## Lesson
@@ -84,6 +107,11 @@ NOTES_FORMAT = """Write exactly these two sections:
 # A solution must actually use what the lesson is about: when an enum version failed,
 # he once "fixed" it by replacing the enum with plain constants. Checked by keyword.
 MUST_USE = [
+    (r"INNER JOIN", r"(?i)\bjoin\b"), (r"GROUP BY", r"(?i)\bgroup\s+by\b"), (r"subqueries", r"(?i)\(\s*select\b"),
+    (r"table expressions|recursive queries", r"(?i)\bwith\b"), (r"window functions", r"(?i)\bover\b"),
+    (r"upsert", r"(?i)\bon\s+conflict\b"), (r"foreign keys", r"(?i)\breferences\b"), (r"EXPLAIN", r"(?i)\bexplain\b"),
+    (r"^transactions", r"(?i)\bbegin\b"), (r"^views", r"(?i)\bcreate\s+view\b"), (r"^triggers", r"(?i)\btrigger\b"),
+    (r"COALESCE", r"(?i)\bcoalesce\b"), (r"CASE expressions", r"(?i)\bcase\b"),
     (r"\benums?\b", r"\benum\b"), (r"\bmatch\b", r"\bmatch\b"), (r"\bsignals?\b", r"\bsignal\b"),
     (r"\bawait\b|coroutine", r"\bawait\b"), (r"lambda|callable", r"\bfunc\s*\("), (r"\bstatic\b", r"\bstatic\b"),
     (r"inner classes|class_name", r"\bclass(_name)?\b"), (r"setters|getters", r"\b(set|get)\s*[(:=]"),
@@ -220,7 +248,8 @@ class Study:
         if not fresh:
             return None
         # Least-known first: fewest verified lessons, then fewest lessons, then syllabus order.
-        score = lambda t: (prog.get(notebook._key(t), {}).get("verified", 0), prog.get(notebook._key(t), {}).get("lessons", 0))  # noqa: E731
+        turns = lambda t: sum(k.startswith(t["area"] + ":") for k in done)  # noqa: E731
+        score = lambda t: (turns(t), prog.get(notebook._key(t), {}).get("verified", 0), prog.get(notebook._key(t), {}).get("lessons", 0))  # noqa: E731
         return min(fresh, key=score)
 
     def _ask(self, messages: list[dict], max_tokens: int) -> str:
@@ -239,7 +268,8 @@ class Study:
         past = notebook.recent_mistakes(5)
         warn = ("\n\nMistakes you made before (don't repeat them):\n" + "\n".join(f"- {m}" for m in past)) if past else ""
         gd = t["area"] == "GDScript"
-        fmt = GD_FORMAT if gd else TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(
+        sql = t["area"] == "SQL"
+        fmt = SQL_FORMAT if sql else GD_FORMAT if gd else TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(
             lang={"HTML": "html", "CSS": "css", "Godot": "gdscript"}.get(t["area"], "html"))
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": f"Topic: {t['area']}: {t['topic']}\n\nDocumentation:\n{docs}{warn}\n\n{fmt}"}]
@@ -254,9 +284,9 @@ class Study:
             verified = False
             while True:
                 self.state["step"] = f"running the solution (try {attempts})"
-                run_lang = "gdscript" if gd else (lang if lang in sandbox.EXT else "ts")
+                run_lang = "sql" if sql else "gdscript" if gd else (lang if lang in sandbox.EXT else "ts")
                 r = sandbox.run(code, run_lang, timeout=10) if code else \
-                    {"ok": False, "output": f"There was no ```{'gdscript' if gd else 'ts'} code block in the Solution section."}
+                    {"ok": False, "output": f"There was no ```{'sql' if sql else 'gdscript' if gd else 'ts'} code block in the Solution section."}
                 output = r["output"]
                 dodged = _misses_topic(t["topic"], code)
                 if r["ok"] and "PASS" in output and not dodged:
@@ -272,6 +302,8 @@ class Study:
                 self._log(f"  failed, fixing: {mistakes[-1][:90]}")
                 again = ("Send the complete corrected ## Solution section (the whole ```gdscript file: extends SceneTree, "
                          "work in _init(), print('PASS') then quit())." if gd else
+                         "Send the complete corrected ## Solution section (the whole ```sql script, with its checks, ending "
+                         "with SELECT 'PASS';)." if sql else
                          "Send the complete corrected ## Solution section (the whole ```ts file). It must end with console.log('PASS').")
                 messages += [{"role": "assistant", "content": reply},
                              {"role": "user", "content": "I ran your Solution and it failed:\n" +
@@ -281,6 +313,8 @@ class Study:
                 new_code, new_lang = _code(_section(reply, "Solution") or reply)
                 if new_code:
                     code, lang = new_code, new_lang
+            if sql:
+                lang = "sql"
             for m in mistakes:                  # also the ones he fixed: they're worth remembering
                 notebook.add_mistake(t, m)
 

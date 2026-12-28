@@ -2,6 +2,7 @@
 
 # KoboldCpp program (~690 MB) and the AI models (2.5 to 15 GB each)
 koboldcpp*.exe
+koboldcpp-mac-*
 models/
 
 # Downloaded docs (12,000+ pages) and their search index. The Tailwind docs have

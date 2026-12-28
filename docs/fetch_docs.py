@@ -9,16 +9,21 @@ Sources (only the documentation folders are kept, as Markdown):
   - Tailwind CSS docs (tailwindlabs/tailwindcss.com). No licence is published for
     them: keep this copy for your own use only, don't share it.
   - Godot docs 4.8 (godotengine/godot-docs): tutorials and the class reference. CC-BY 3.0.
+  - SQLite (sqlite.org): the SQL language pages. Public domain.
 Everything goes to docs/raw/. Running it again replaces that folder.
 """
+import io
 import json
 import os
+import re
 import shutil
 import sys
 import tarfile
 import time
 import urllib.request
+import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 RAW = os.path.join(HERE, "raw")
@@ -116,7 +121,82 @@ def fetch_godot() -> int:
     return n
 
 
+SQLITE_ZIP = "https://sqlite.org/2026/sqlite-doc-3550000.zip"
+# The pages about writing SQL (the rest of the zip is mostly SQLite's C interface and internals).
+SQLITE_PAGES = re.compile(r"(lang(_\w+)?|windowfunctions|datatype3|foreignkeys|autoinc|json1|partialindex|expridx|"
+                          r"stricttables|withoutrowid|gencol|returning|eqp|queryplanner|nulls|quirks|flextypegood)\.html")
+
+
+class _Markdown(HTMLParser):
+    """Just enough HTML -> Markdown for the SQLite pages: headings, code, lists; no menus or diagrams."""
+    SKIP = {"head", "script", "style", "svg", "details", "button"}
+
+    def __init__(self):
+        super().__init__()
+        self.out, self.skip, self.divs, self.pre = [], 0, [], False
+
+    def handle_starttag(self, tag, attrs):
+        if tag == "div":
+            hidden = "nosearch" in (dict(attrs).get("class") or "")
+            self.divs.append(hidden)
+            self.skip += hidden
+        elif tag in self.SKIP:
+            self.skip += 1
+        elif self.skip:
+            return
+        elif tag in ("h1", "h2", "h3", "h4"):
+            self.out.append("\n\n## " if tag in ("h1", "h2") else "\n\n### ")
+        elif tag == "pre":
+            self.pre = True
+            self.out.append("\n\n```sql\n")
+        elif tag == "li":
+            self.out.append("\n- ")
+        elif tag in ("p", "tr", "table", "ul", "ol", "blockquote", "br"):
+            self.out.append("\n\n" if tag != "tr" else "\n")
+
+    def handle_endtag(self, tag):
+        if tag == "div":
+            if self.divs:
+                self.skip -= self.divs.pop()
+        elif tag in self.SKIP:
+            self.skip -= 1
+        elif tag == "pre" and not self.skip:
+            self.pre = False
+            self.out.append("\n```\n\n")
+        elif tag in ("h1", "h2", "h3", "h4") and not self.skip:
+            self.out.append("\n\n")
+
+    def handle_data(self, data):
+        if not self.skip:
+            self.out.append(data if self.pre else re.sub(r"\s+", " ", data))
+
+
+def fetch_sqlite() -> int:
+    out = os.path.join(RAW, "sqlite")
+    os.makedirs(out, exist_ok=True)
+    with get(SQLITE_ZIP) as r:
+        data = io.BytesIO(r.read())
+    n = 0
+    with zipfile.ZipFile(data) as z:
+        for member in z.namelist():
+            name = member.split("/", 1)[-1]
+            if not SQLITE_PAGES.fullmatch(name):
+                continue
+            html = z.read(member).decode("utf-8", "replace")
+            md = _Markdown()
+            md.feed(html)
+            title = re.search(r"<title>(.*?)</title>", html, re.S)
+            title = " ".join(title.group(1).split()) if title else name[:-5]
+            with open(os.path.join(out, name[:-5] + ".md"), "w", encoding="utf-8") as f:
+                text = re.sub(r"(?m)^[a-z][a-z-]*:[ \t\xa0]*$", "", "".join(md.out))   # names left over from the diagrams
+                text = re.sub(r"(?m)^[ \t\xa0]+$", "", text)
+                f.write(f"---\ntitle: SQL {title}\n---\n" + re.sub(r"\n{3,}", "\n\n", text))
+            n += 1
+    return n
+
+
 SOURCES = {
+    "sqlite": fetch_sqlite,
     "typescript": lambda: fetch_files("microsoft/TypeScript-Website", "v2", "packages/documentation/copy/en", (".md",), "typescript"),
     "tailwind": lambda: fetch_files("tailwindlabs/tailwindcss.com", "main", "src/docs", (".mdx",), "tailwind"),
     "mdn": fetch_mdn,

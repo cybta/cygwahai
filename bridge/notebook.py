@@ -27,7 +27,7 @@ PROGRESS = os.path.join(NB, "progress.json")
 SYLLABUS = os.path.join(NB, "syllabus.json")
 _lock = threading.Lock()
 
-TESTED_AREAS = {"JavaScript", "TypeScript", "GDScript"}   # code he can prove by running it (sandbox.py)
+TESTED_AREAS = {"JavaScript", "TypeScript", "GDScript", "SQL"}   # code he can prove by running it (sandbox.py)
 
 DEFAULT_SYLLABUS = {
     "JavaScript": ["let, const and block scope", "arrow functions and this", "closures", "array map, filter and reduce",
@@ -49,6 +49,12 @@ DEFAULT_SYLLABUS = {
     "Tailwind": ["v4 setup with @import", "theme variables with @theme", "responsive variants", "dark mode",
                  "flex and grid utilities", "spacing and sizing", "hover, focus and other states", "arbitrary values",
                  "custom utilities with @utility", "container queries"],
+    # SQL: SQLite's dialect, verified by running it on an empty in-memory database.
+    "SQL": ["SELECT, WHERE and ORDER BY", "INNER JOIN and LEFT JOIN", "GROUP BY and HAVING", "aggregate functions",
+            "subqueries and EXISTS", "common table expressions with WITH", "recursive queries", "window functions",
+            "INSERT, UPDATE and DELETE", "upsert with ON CONFLICT", "primary keys and foreign keys",
+            "constraints CHECK, UNIQUE and NOT NULL", "indexes and EXPLAIN QUERY PLAN", "transactions", "views",
+            "triggers", "NULL handling with COALESCE", "CASE expressions", "date and time functions"],
     # GDScript: the language, verified by running it in Godot 4.8 (headless).
     "GDScript": ["typed variables and type inference", "arrays and typed arrays", "dictionaries",
                  "functions, default arguments and return types", "match statements", "enums",

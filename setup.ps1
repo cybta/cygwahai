@@ -9,7 +9,7 @@ param([switch]$Coder, [switch]$TextModel)
 $ErrorActionPreference = 'Stop'
 Set-Location $PSScriptRoot
 
-$KoboldVersion = 'v1.127'
+$KoboldVersion = 'v1.127.1'
 $VtPython = 'C:\cybta\voice-tools\.venv\Scripts\python.exe'
 $HF = 'https://huggingface.co'
 
