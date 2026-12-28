@@ -43,8 +43,8 @@ What differs from Windows:
 
 - **Works:** chat, memory, story characters, files, voice, the docs library and your
   notebook lessons.
-- **Doesn't work:** Actions (files and commands use PowerShell): turn them off in
-  ⚙ Settings. Dialogue for voice-tools projects and screenshots need the Windows setup.
+- **Actions:** works, with zsh. See below.
+- **Doesn't work:** dialogue for voice-tools projects and screenshots need the Windows setup.
 - **Not tried yet:** study mode, phone access.
 - Without voice-tools there is no network lock. The server still listens on this
   Mac only.
@@ -248,11 +248,27 @@ c++, c#, arduino, godot, gdscript.
 - Cygwah must be running and the computer awake at that time. It doesn't start itself or wake
   the computer. Started partway through a slot, he studies the rest of it.
 - To stop a scheduled session, set `"enabled": false`: it ends within a minute.
+- `"lesson_rules"` in the same file says how every lesson should be written (short, one topic,
+  most important point first). They apply to sessions started from the chat too.
+- The book icon at the top of the page shows what he's studying now, with links to the lessons.
 - Reports are in `notebook/reports/`; the Terminal window shows progress.
 - **Publishing:** with `"publish": true`, each scheduled session is pushed to a branch such as
   `study/web-sql-122826-1pm-4pm` with a pull request, its lessons under `study-notes/`
   (`bridge/publish.py`). Needs the GitHub CLI (`gh`), signed in. **If the repository is
   public, so are the notes.** Sessions you start from the chat aren't published.
+
+## Monitor (Mac)
+
+The pulse icon at the top of the page opens CPU, GPU and RAM use. `start-mac.sh` feeds it
+(`monitor.py --web`); `python3 monitor.py` shows the same in a Terminal window.
+
+## Actions on a Mac, and the workspace
+
+`config.json` sets his workspace: `"actions": {"workspace": "~/cygwahai-tests", "allowFileChanges": false}`
+(restart after changing it). With `allowFileChanges` he writes and deletes files there without
+asking; every changed or deleted file is still copied to `.cygwah-backup/` first, and `.git`
+folders are off limits. Commands (zsh on a Mac) still ask: once running, a command isn't held
+inside the workspace.
 
 ## Godot
 

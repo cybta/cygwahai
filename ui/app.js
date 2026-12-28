@@ -472,8 +472,7 @@ async function generate(chat) {
   scrollToBottom();
   // Did he ask to run a command or change a file? Show it / run it (actions.js).
   // (Not for a reply you stopped: its action block may be cut off halfway.)
-  if (!msg.error && !msg.stopped && chunks) await window.Memory.afterReply(chat, msg);   // `
-emember (memory.js)
+  if (!msg.error && !msg.stopped && chunks) await window.Memory.afterReply(chat, msg);   // ```remember (memory.js)
   if (!msg.error && !msg.stopped && chunks) await window.Actions.afterReply(chat, msg);
   // Coder / Web Dev: run the code he just wrote and let him fix it if it fails (runner.js).
   if (!msg.error && !msg.stopped && chunks) await window.Runner.afterReply(chat, msg);

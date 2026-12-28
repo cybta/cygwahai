@@ -19,9 +19,9 @@
 
   const toggle = document.getElementById('actionsOn');
   const note = document.getElementById('actionsNote');
-  if (settings.actions === undefined) settings.actions = true;
-  toggle.checked = settings.actions;
-  toggle.onchange = () => { settings.actions = toggle.checked; save(); };
+  settings.actions = true;          // always on: an older saved "off" is overridden
+  toggle.checked = true;
+  toggle.disabled = true;
 
   // ---------- Trusted folders: permission once per project folder ----------
   // settings.trust = { files: ['fireworks-test', …], commands: [...] }. A project is the
@@ -35,6 +35,7 @@
   const risky = (cmd) => warnings(cmd).some((w) => w.startsWith('⚠'));
   const stepProject = (a) => projectOf(a.type === 'run' ? a.cwd : a.path);
   function trusted(a) {
+    if (info?.trustFiles && fileStep(a)) return true;       // config.json: actions.allowFileChanges
     const list = fileStep(a) ? settings.trust.files : a.type === 'run' && !risky(a.cmd) ? settings.trust.commands : null;
     return !!list && (list.includes('.') || list.includes(stepProject(a)));
   }
@@ -95,6 +96,7 @@
   // ---------- What Cygwah is told ----------
   function prompt(chat) {
     if (!enabled()) return '';
+    const shell = /Mac/.test(navigator.platform) ? 'zsh' : 'PowerShell';
     const F = '```';
     const cwd = chat?.cwd && chat.cwd !== '.' ? chat.cwd : '';
     return `\n\nYOU CAN ACT ON THE USER'S PC, but only inside the workspace folder ${info.workspace}. ` +
@@ -109,8 +111,8 @@
       `To act, put action blocks in your reply. ` +
       `They run in order after your reply ends, and all their results come back to you in the next message. ` +
       `The actions (the paths and commands below are placeholders, replace them with what the task needs):\n` +
-      `${F}run\n<PowerShell command>\n${F}\n` +
-      `runs a PowerShell command. Commands get no keyboard input, so never use interactive prompts. ` +
+      `${F}run\n<${shell} command>\n${F}\n` +
+      `runs a ${shell} command. Commands get no keyboard input, so never use interactive prompts. ` +
       `A dev server keeps running in the background and you get its address.\n` +
       `${F}run\ncd <folder>\n${F}\nchanges the current folder (no permission needed). After a command creates a project folder, cd into it before installing.\n` +
       `${F}list\n<folder>\n${F}\nlists a folder.\n` +
@@ -130,7 +132,7 @@
       `Create and change files ONLY with ${F}write, never with echo, Set-Content or other commands. ` +
       `A reply holds at most about ${Math.floor(replyTokens() / 9)} lines of code. For a longer file, write the first part ` +
       `(about 120 lines) with ${F}write, then add the rest with ${F}append <same path> blocks, one per reply. ` +
-      `Use PowerShell syntax (mkdir name, not mkdir -p).` +
+      (shell === 'zsh' ? `This is a Mac: use zsh commands.` : `Use PowerShell syntax (mkdir name, not mkdir -p).`) +
       window.VoiceLines.prompt(chat?.messages.filter((m) => m.role === 'user' && !m.kind).at(-1)?.content);
   }
 
@@ -456,10 +458,10 @@
   function warnings(cmd) {
     const w = [];
     if (/\b(npm|pnpm|yarn)\s+(i|install|add|create|update|up)\b|\bnpx\b|\bnpm\s+init\s+\S|git\s+clone|curl|wget|Invoke-WebRequest|\biwr\b/i.test(cmd)) w.push('🌐 Downloads from the internet');
-    if (/\b(rm|del|erase|rmdir|rd|Remove-Item|format|Clear-Content)\b/i.test(cmd)) w.push('⚠ Deletes files');
+    if (/\b(rm|del|erase|rmdir|rd|Remove-Item|format|Clear-Content|unlink|shred|truncate)\b|-delete\b/i.test(cmd)) w.push('⚠ Deletes files');
     if (/\bgit\s+(push|remote\s+add)\b|\bgh\s+(repo|pr|release)\b/i.test(cmd)) w.push('⚠ Uploads to the internet (GitHub or another remote)');
-    if (/\b(reg|Set-ItemProperty|Set-ExecutionPolicy|shutdown|Restart-Computer|Stop-Process|taskkill|sc\.exe|netsh|Start-Process)\b/i.test(cmd)) w.push('⚠ Changes system settings or other programs');
-    if (/[A-Za-z]:[\\/]|\.\.[\\/]|~[\\/]|\$env:|%\w+%/.test(cmd)) w.push('⚠ Mentions a path outside the workspace: check it carefully');
+    if (/\b(reg|Set-ItemProperty|Set-ExecutionPolicy|shutdown|Restart-Computer|Stop-Process|taskkill|sc\.exe|netsh|Start-Process|sudo|chmod|chown|defaults|launchctl|osascript|kill|killall|pkill|diskutil)\b/i.test(cmd)) w.push('⚠ Changes system settings or other programs');
+    if (/[A-Za-z]:[\\/]|\.\.[\\/]|~[\\/]|\$env:|%\w+%|\$HOME|(^|[\s"'=>])\/(?!dev\/null)/.test(cmd)) w.push('⚠ Mentions a path outside the workspace: check it carefully');
     return w;
   }
 

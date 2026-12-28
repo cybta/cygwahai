@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>What Cygwah is studying</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+    body { max-width: 42rem; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.2rem; } h2 { font-size: 1rem; margin-top: 1.8rem; }
+    #topic { font-size: 1.15rem; font-weight: 600; margin: .2rem 0; }
+    ul { padding-left: 1.2rem; } li { margin: .25rem 0; }
+    pre { white-space: pre-wrap; font-size: .85rem; opacity: .8; }
+  </style>
+</head>
+<body>
+  <h1>What Cygwah is studying</h1>
+  <p id="now">Loading…</p>
+  <p id="topic"></p>
+  <p id="step"></p>
+  <h2>Lessons this session</h2>
+  <ul id="lessons"></ul>
+  <h2>Recent activity</h2>
+  <pre id="log"></pre>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    let token = null;
+    async function status() {
+      if (!token) token = (await (await fetch('/api/actions/info', { cache: 'no-store' })).json()).token;
+      const r = await fetch('/api/actions/study/status', { headers: { 'X-Cygwah-Token': token }, cache: 'no-store' });
+      if (r.status === 403) token = null;            // the server restarted: new key next time
+      if (!r.ok) throw new Error(r.status);
+      return r.json();
+    }
+    async function tick() {
+      try {
+        const s = await status();
+        const min = Math.round((s.left || 0) / 60);
+        $('now').textContent = s.running ? `Studying ${(s.focus || []).join(', ')} · ${min} min left`
+          : s.id ? 'Not studying now. Below is the last session.' : 'Not studying. No session since Cygwah started.';
+        $('topic').textContent = s.running ? (s.topic || '') : '';
+        $('step').textContent = s.running ? (s.step || '') : (s.error || '');
+        $('lessons').replaceChildren(...[...(s.lessons || [])].reverse().map((l) => {
+          const li = document.createElement('li'), a = document.createElement('a');
+          a.href = '/notebook/lessons/' + encodeURIComponent(l.file.split(/[\\/]/).pop());
+          a.target = '_blank';
+          a.textContent = l.topic;
+          li.append(`${l.result} · `, a);
+          return li;
+        }));
+        $('log').textContent = [...(s.log || [])].reverse().join('\n');
+      } catch {
+        $('now').textContent = 'Can’t reach Cygwah. Is it running? (This page works on this computer only.)';
+      }
+      setTimeout(tick, 5000);
+    }
+    tick();
+  </script>
+</body>
+</html>

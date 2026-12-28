@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Cygwah monitor</title>
+  <style>
+    :root { color-scheme: light dark; font: 15px/1.5 system-ui, sans-serif; }
+    body { max-width: 34rem; margin: 2rem auto; padding: 0 1rem; }
+    h1 { font-size: 1.2rem; }
+    .row { margin: 1.1rem 0; }
+    .row div { display: flex; justify-content: space-between; gap: 1rem; font-variant-numeric: tabular-nums; }
+    meter { width: 100%; height: 1.1rem; }
+    table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+    td { padding: .2rem 0; } td + td { text-align: right; }
+    #note { opacity: .7; }
+  </style>
+</head>
+<body>
+  <h1>Cygwah monitor</h1>
+  <p id="note">Waiting for numbers…</p>
+  <div class="row"><div><b>CPU</b><span id="cpuText"></span></div><meter id="cpu" max="100"></meter></div>
+  <div class="row"><div><b>GPU</b><span id="gpuText"></span></div><meter id="gpu" max="100"></meter></div>
+  <div class="row"><div><b>RAM</b><span id="ramText"></span></div><meter id="ram" max="100"></meter></div>
+  <table id="procs"></table>
+  <script>
+    const $ = (id) => document.getElementById(id);
+    const set = (id, percent, text) => { $(id).value = percent || 0; $(id + 'Text').textContent = text; };
+    async function tick() {
+      try {
+        const d = await (await fetch('monitor.json', { cache: 'no-store' })).json();
+        const age = Date.now() / 1000 - d.time;
+        $('note').textContent = age > 30 ? 'These numbers are old. In Terminal, run: python3 monitor.py --web' : 'Updates every few seconds.';
+        set('cpu', d.cpu, `${d.cpu.toFixed(0)}%`);
+        set('gpu', d.gpu, d.gpu === null ? 'not available' : `${d.gpu.toFixed(0)}% · ${d.gpuMemory.toFixed(1)} GB`);
+        const ram = d.ramUsed / d.ramTotal * 100;
+        set('ram', ram, `${ram.toFixed(0)}% · ${d.ramUsed.toFixed(1)} of ${d.ramTotal.toFixed(0)} GB · swap ${d.swap.toFixed(1)} GB`);
+        $('procs').replaceChildren(...d.processes.map((p) => {
+          const tr = document.createElement('tr');
+          for (const text of [p.name, `CPU ${p.cpu.toFixed(0)}%`, `RAM ${p.ram.toFixed(1)} GB`]) {
+            tr.appendChild(document.createElement('td')).textContent = text;
+          }
+          return tr;
+        }));
+      } catch {
+        $('note').textContent = 'No numbers yet. In Terminal, run: python3 monitor.py --web';
+      }
+      setTimeout(tick, 3000);
+    }
+    tick();
+  </script>
+</body>
+</html>

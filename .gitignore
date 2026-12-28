@@ -37,6 +37,9 @@ logs/
 # Temporary boxes for running code snippets
 sandbox/
 
+# The monitor page's live numbers (monitor.py --web)
+ui/monitor.json*
+
 # Python cache
 __pycache__/
 *.pyc

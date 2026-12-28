@@ -8,15 +8,36 @@ page didn't mean to send can't touch a file outside the workspace:
 Commands start inside the workspace, but once running a command can do anything
 your user account can (an npm install script, for one): that's why each needs approval.
 """
+import json
 import os
 import re
 import secrets
 import shutil
+import signal
 import subprocess
+import sys
 import threading
 import time
 
-WORKSPACE = os.path.realpath(os.environ.get("CYGWAH_WORKSPACE", r"C:\cybta\cygwahai-tests"))
+WINDOWS = sys.platform == "win32"
+
+
+def _settings() -> dict:
+    """The "actions" part of config.json: {"workspace": "...", "allowFileChanges": true}."""
+    path = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "config.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            return dict(json.load(f).get("actions", {}))
+    except (OSError, ValueError, AttributeError, TypeError):
+        return {}
+
+
+SETTINGS = _settings()
+WORKSPACE = os.path.realpath(os.path.expanduser(
+    os.environ.get("CYGWAH_WORKSPACE") or SETTINGS.get("workspace")
+    or (r"C:\cybta\cygwahai-tests" if WINDOWS else "~/cygwahai-tests")))
+# Write, append and delete without asking. Commands still ask: they aren't held inside the folder.
+TRUST_FILES = SETTINGS.get("allowFileChanges") is True
 BACKUP_DIR = ".cygwah-backup"
 SKIP_DIRS = {"node_modules", ".git", BACKUP_DIR, "dist", ".vite", "__pycache__"}
 MAX_READ = 200_000
@@ -37,6 +58,16 @@ def inside(rel: str) -> str:
     if os.path.commonpath([path, WORKSPACE]) != WORKSPACE:
         raise ActionError(f"'{rel}' is outside the workspace ({WORKSPACE}). Only files in there can be used.")
     return path
+
+
+def changeable(rel_path: str) -> str:
+    """inside(), for changes: never git's own folder (a hook written there would run as a program
+    at the next commit) or the backups."""
+    p = inside(rel_path)
+    parts = [x.lower() for x in os.path.relpath(p, WORKSPACE).split(os.sep)]
+    if ".git" in parts or BACKUP_DIR in parts:
+        raise ActionError(f"'{rel_path}': .git and {BACKUP_DIR} can't be changed.")
+    return p
 
 
 def rel(path: str) -> str:
@@ -94,7 +125,7 @@ def _backup(p: str) -> str | None:
 
 
 def write_file(path: str, content: str) -> dict:
-    p = inside(path)
+    p = changeable(path)
     if os.path.isdir(p):
         raise ActionError(f"'{path}' is a folder.")
     backup = _backup(p)
@@ -106,7 +137,7 @@ def write_file(path: str, content: str) -> dict:
 
 def append_file(path: str, content: str) -> dict:
     """Adds to the end of a file: lets Cygwah write a file too long for one reply in parts."""
-    p = inside(path)
+    p = changeable(path)
     if not os.path.isfile(p):
         raise ActionError(f"No file '{path}' to add to: create it with write first.")
     backup = _backup(p)
@@ -116,7 +147,7 @@ def append_file(path: str, content: str) -> dict:
 
 
 def delete_path(path: str) -> dict:
-    p = inside(path)
+    p = changeable(path)
     if p == WORKSPACE:
         raise ActionError("The workspace folder itself can't be deleted.")
     if not os.path.exists(p):
@@ -133,8 +164,9 @@ GITIGNORE = "node_modules/\ndist/\n.vite/\n.godot/\n*.log\n"
 def _git(folder: str, *args: str) -> subprocess.CompletedProcess:
     # His own name on commits, never yours; local only (nothing here pushes).
     return subprocess.run(["git", "-c", "user.name=Cygwah", "-c", "user.email=cygwah@localhost",
-                           "-c", "core.autocrlf=false", *args], cwd=folder, capture_output=True, text=True,
-                          timeout=60, creationflags=subprocess.CREATE_NO_WINDOW)
+                           "-c", "core.autocrlf=false",
+                           "-c", f"core.hooksPath={os.devnull}", *args], cwd=folder, capture_output=True, text=True,
+                          timeout=60, creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0))
 
 
 def commit(path: str, message: str) -> dict:
@@ -188,11 +220,12 @@ class Job:
         self.urls: list[str] = []
         env = dict(os.environ, CI="1", FORCE_COLOR="0", NO_COLOR="1", npm_config_yes="true")
         # A new process group and no console input: prompts can't hang it, Stop kills it all.
-        self.proc = subprocess.Popen(
-            ["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd],
-            cwd=cwd, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-            creationflags=subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW,
-        )
+        shell = (["powershell", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", cmd]
+                 if WINDOWS else ["/bin/zsh", "-f", "-c", cmd])
+        group = ({"creationflags": subprocess.CREATE_NEW_PROCESS_GROUP | subprocess.CREATE_NO_WINDOW}
+                 if WINDOWS else {"start_new_session": True})
+        self.proc = subprocess.Popen(shell, cwd=cwd, env=env, stdin=subprocess.DEVNULL,
+                                     stdout=subprocess.PIPE, stderr=subprocess.STDOUT, **group)
         threading.Thread(target=self._pump, daemon=True).start()
 
     def _pump(self):
@@ -210,7 +243,13 @@ class Job:
 
     def stop(self):
         if self.code is None:
-            subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+            if WINDOWS:
+                subprocess.run(["taskkill", "/T", "/F", "/PID", str(self.proc.pid)], capture_output=True)
+            else:
+                try:
+                    os.killpg(self.proc.pid, signal.SIGKILL)
+                except ProcessLookupError:
+                    pass
 
     def view(self, since: int = 0) -> dict:
         start = max(0, since - self.dropped)
@@ -263,7 +302,7 @@ def run(cmd: str, cwd: str = ".") -> dict:
     if os.path.isfile(folder):
         raise ActionError(f"'{cwd}' is a file, not a folder.")
     os.makedirs(folder, exist_ok=True)      # "cd: new-folder" then a command: make the folder
-    ps = to_powershell(cmd)
+    ps = to_powershell(cmd) if WINDOWS else cmd
     job = Job(ps, folder)
     if ps != cmd:
         job.lines.insert(0, f"(ran as PowerShell: {ps})")

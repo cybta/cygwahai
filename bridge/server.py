@@ -259,7 +259,8 @@ async def docs_search(q: str, max: int = 4000):
 # and commands; this server enforces the workspace lock either way.
 @app.get("/api/actions/info")
 def actions_info():
-    return {"workspace": actions.WORKSPACE, "token": actions.TOKEN, "running": actions.running()}
+    return {"workspace": actions.WORKSPACE, "token": actions.TOKEN, "running": actions.running(),
+            "trustFiles": actions.TRUST_FILES}
 
 
 def _token(request: Request):

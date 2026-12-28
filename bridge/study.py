@@ -207,6 +207,17 @@ def _why(output: str) -> str:
     return (lines[-1] if lines else "the checks didn't pass")[:240]
 
 
+def _rules() -> str:
+    """"lesson_rules" from schedule.json: how every lesson should be written."""
+    path = os.environ.get("CYGWAH_SCHEDULE") or os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "schedule.json")
+    try:
+        with open(path, encoding="utf-8") as f:
+            rules = [str(r) for r in json.load(f).get("lesson_rules", [])]
+    except (OSError, ValueError, AttributeError, TypeError):
+        return ""
+    return "\n\nRules for every lesson:\n" + "\n".join(f"- {r}" for r in rules) if rules else ""
+
+
 class Study:
     def __init__(self):
         self.lock = threading.Lock()
@@ -315,7 +326,7 @@ class Study:
             lang={"HTML": "html", "CSS": "css", "Godot": "gdscript", "C#": "csharp", "Arduino": "cpp",
                  "Python": "python", "C++": "cpp"}.get(t["area"], "html")))
         messages = [{"role": "system", "content": SYSTEM},
-                    {"role": "user", "content": f"Topic: {t['area']}: {t['topic']}\n\nDocumentation:\n{docs}{warn}\n\n{fmt}"}]
+                    {"role": "user", "content": f"Topic: {t['area']}: {t['topic']}\n\nDocumentation:\n{docs}{warn}\n\n{fmt}{_rules()}"}]
         self.state["step"] = "writing the lesson"
         reply = self._ask(messages, reply_tokens)
         lesson = _section(reply, "Lesson") or reply.split("##")[0].strip()

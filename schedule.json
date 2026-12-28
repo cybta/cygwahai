@@ -2,11 +2,17 @@
   "enabled": true,
   "model": "coder.kcpps",
   "publish": true,
+  "lesson_rules": [
+    "Keep it short: the lesson text and its example together are 100 to 300 words.",
+    "One topic only. If the subject is bigger, cover its most useful part.",
+    "Put the most important point first.",
+    "Give the rule, one small example and the common mistake to avoid."
+  ],
   "days": {
-    "monday": { "from": "13:00", "to": "16:00", "study": ["web", "sql"] },
+    "monday": { "from": "13:00", "to": "14:00", "study": ["web"] },
     "tuesday": { "from": "13:00", "to": "16:00", "study": ["python"] },
     "wednesday": { "from": "13:00", "to": "16:00", "study": ["godot"] },
-    "thursday": { "from": "13:00", "to": "16:00", "study": ["web", "sql"] },
+    "thursday": { "from": "13:00", "to": "16:00", "study": ["sql"] },
     "friday": {
       "from": "13:00",
       "to": "16:00",

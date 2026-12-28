@@ -1,4 +1,8 @@
 {
+  "actions": {
+    "workspace": "~/cygwahai-tests",
+    "allowFileChanges": false
+  },
   "network": {
     "enabled": false,
     "allowedMacs": [
