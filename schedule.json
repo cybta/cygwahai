@@ -1,0 +1,16 @@
+{
+  "enabled": true,
+  "model": "coder.kcpps",
+  "publish": true,
+  "days": {
+    "monday": { "from": "13:00", "to": "16:00", "study": ["web", "sql"] },
+    "tuesday": { "from": "13:00", "to": "16:00", "study": ["python"] },
+    "wednesday": { "from": "13:00", "to": "16:00", "study": ["godot"] },
+    "thursday": { "from": "13:00", "to": "16:00", "study": ["web", "sql"] },
+    "friday": {
+      "from": "13:00",
+      "to": "16:00",
+      "study": ["arduino", "c#", "c++"]
+    }
+  }
+}

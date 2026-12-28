@@ -14,6 +14,9 @@ It talks to KoboldCpp directly, so it keeps going with the chat page closed.
 """
 import json
 import re
+import os
+import shutil
+import subprocess
 import threading
 import time
 import urllib.request
@@ -26,7 +29,7 @@ KOBOLD = "http://127.0.0.1:5001"
 MAX_ATTEMPTS = 3
 _direct = urllib.request.build_opener(urllib.request.ProxyHandler({}))
 
-SYSTEM = ("You are Cygwah, a local AI studying web development to get better at it. You write short, correct "
+SYSTEM = ("You are Cygwah, a local AI studying programming to get better at it. You write short, correct "
           "lessons in your own words based on the documentation you are given, and you prove what you learned with "
           "code. Be precise: if the docs and your memory disagree, the docs win.")
 
@@ -93,6 +96,37 @@ SELECT 'PASS';
 ```
 Use your own tables that fit the exercise. Create every table you use. No ATTACH, no dot commands."""
 
+PY_FORMAT = """Write exactly these three sections:
+
+## Lesson
+5 to 10 sentences in your own words: what it is, when to use it, one common mistake.
+
+## Exercise
+One sentence: a small practical task about this topic.
+
+## Solution
+One ```python code block: a self-contained Python 3 program that solves the exercise and checks itself with at
+least 3 assert statements on real results, and ends with print('PASS'). Standard library only, no input(),
+no files, no network, no other programs."""
+
+CPP_FORMAT = """Write exactly these three sections:
+
+## Lesson
+5 to 10 sentences in your own words: what it is, when to use it, one common mistake.
+
+## Exercise
+One sentence: a small practical task about this topic.
+
+## Solution
+One ```cpp code block: a complete C++17 program that solves the exercise and checks itself with at least 3
+assert() checks on real results. Include <cassert> and <iostream> and every other header you use, and end
+main with std::cout << "PASS" << std::endl; Standard library only, no input, no files, no network."""
+
+# Areas whose docs are searched on their own (MDN is so big it would crowd them out).
+DOC_SOURCE = {"SQL": "SQLite", "Python": "Python", "C++": "C++", "C#": "C#", "Arduino": "Arduino"}
+# area -> (the sandbox's language, the code block's name)
+RUNS = {"GDScript": ("gdscript", "gdscript"), "SQL": ("sql", "sql"), "Python": ("python", "python"), "C++": ("cpp", "cpp")}
+
 NOTES_FORMAT = """Write exactly these two sections:
 
 ## Lesson
@@ -122,7 +156,9 @@ MUST_USE = [
 ]
 
 
-def _misses_topic(topic: str, code: str) -> str | None:
+def _misses_topic(topic: str, code: str, area: str = "") -> str | None:
+    if area in ("Python", "C++"):       # the keywords below are JavaScript, GDScript and SQL ones
+        return None
     for topic_rx, code_rx in MUST_USE:
         if re.search(topic_rx, topic, re.I) and not re.search(code_rx, code):
             return f"the solution doesn't use what the lesson is about ({topic})"
@@ -218,6 +254,9 @@ class Study:
 
     # ---------- the loop ----------
     def _run(self):
+        # On a Mac, don't let it fall asleep from being idle while he studies (closing the lid
+        # still does). -w: ends with this server, even if it's killed.
+        awake = subprocess.Popen(["caffeinate", "-i", "-w", str(os.getpid())]) if shutil.which("caffeinate") else None
         try:
             info = _get("/api/v1/model")
             self.model = info.get("result", "model").replace("koboldcpp/", "")
@@ -239,6 +278,8 @@ class Study:
             self.state["report"] = self._report()
             self.state["running"] = False
             self.state["step"] = "finished"
+            if awake:
+                awake.terminate()
 
     def _next_topic(self, done: set) -> dict | None:
         focus = [f.lower() for f in self.state["focus"]]
@@ -263,14 +304,16 @@ class Study:
         self._log(f"Lesson: {key}")
         reply_tokens = 1400 if self.ctx >= 8000 else 1000
         room = max(1200, min(5000, int((self.ctx - reply_tokens - 900) * 3.2 * 0.6)))
-        refs = library.search(f"{t['area']} {t['topic']}", max_chars=room, k=3, notebook_too=False)
+        refs = library.search(t["topic"] if t["area"] in DOC_SOURCE else f"{t['area']} {t['topic']}", max_chars=room, k=3, notebook_too=False, source=DOC_SOURCE.get(t["area"]))
         docs = "\n\n".join(f"[{r['source']}: {r['title']} > {r['heading']}]\n{r['text']}" for r in refs) or "(no docs found)"
         past = notebook.recent_mistakes(5)
         warn = ("\n\nMistakes you made before (don't repeat them):\n" + "\n".join(f"- {m}" for m in past)) if past else ""
         gd = t["area"] == "GDScript"
         sql = t["area"] == "SQL"
-        fmt = SQL_FORMAT if sql else GD_FORMAT if gd else TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(
-            lang={"HTML": "html", "CSS": "css", "Godot": "gdscript"}.get(t["area"], "html"))
+        own = {"Python": PY_FORMAT, "C++": CPP_FORMAT}.get(t["area"]) if t["tested"] else None
+        fmt = own or (SQL_FORMAT if sql else GD_FORMAT if gd else None) or (TESTED_FORMAT if t["tested"] else NOTES_FORMAT.format(
+            lang={"HTML": "html", "CSS": "css", "Godot": "gdscript", "C#": "csharp", "Arduino": "cpp",
+                 "Python": "python", "C++": "cpp"}.get(t["area"], "html")))
         messages = [{"role": "system", "content": SYSTEM},
                     {"role": "user", "content": f"Topic: {t['area']}: {t['topic']}\n\nDocumentation:\n{docs}{warn}\n\n{fmt}"}]
         self.state["step"] = "writing the lesson"
@@ -284,11 +327,11 @@ class Study:
             verified = False
             while True:
                 self.state["step"] = f"running the solution (try {attempts})"
-                run_lang = "sql" if sql else "gdscript" if gd else (lang if lang in sandbox.EXT else "ts")
+                run_lang, block = RUNS.get(t["area"], (lang if lang in sandbox.EXT else "ts", "ts"))
                 r = sandbox.run(code, run_lang, timeout=10) if code else \
-                    {"ok": False, "output": f"There was no ```{'sql' if sql else 'gdscript' if gd else 'ts'} code block in the Solution section."}
+                    {"ok": False, "output": f"There was no ```{block} code block in the Solution section."}
                 output = r["output"]
-                dodged = _misses_topic(t["topic"], code)
+                dodged = _misses_topic(t["topic"], code, t["area"])
                 if r["ok"] and "PASS" in output and not dodged:
                     verified = True
                     break
@@ -304,6 +347,8 @@ class Study:
                          "work in _init(), print('PASS') then quit())." if gd else
                          "Send the complete corrected ## Solution section (the whole ```sql script, with its checks, ending "
                          "with SELECT 'PASS';)." if sql else
+                         f"Send the complete corrected ## Solution section (the whole ```{block} program). It must print PASS at the end."
+                         if t["area"] in ("Python", "C++") else
                          "Send the complete corrected ## Solution section (the whole ```ts file). It must end with console.log('PASS').")
                 messages += [{"role": "assistant", "content": reply},
                              {"role": "user", "content": "I ran your Solution and it failed:\n" +
@@ -313,8 +358,7 @@ class Study:
                 new_code, new_lang = _code(_section(reply, "Solution") or reply)
                 if new_code:
                     code, lang = new_code, new_lang
-            if sql:
-                lang = "sql"
+            lang = RUNS.get(t["area"], (None, lang))[1]
             for m in mistakes:                  # also the ones he fixed: they're worth remembering
                 notebook.add_mistake(t, m)
 

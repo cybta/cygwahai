@@ -28,6 +28,10 @@ SOURCES = {
     "tailwind": ("Tailwind", "https://tailwindcss.com/docs/"),
     "godot": ("Godot", "https://docs.godotengine.org/en/4.8/"),
     "sqlite": ("SQLite", "https://sqlite.org/"),
+    "python": ("Python", "https://docs.python.org/3.13/"),
+    "csharp": ("C#", "https://learn.microsoft.com/dotnet/csharp/"),
+    "cpp": ("C++", "https://en.cppreference.com/w/cpp/"),
+    "arduino": ("Arduino", "https://www.arduino.cc/reference/en/language/"),
 }
 
 
@@ -221,6 +225,10 @@ def read_page(src: str, path: str, rel: str):
         page = os.path.splitext(rel.replace("\\", "/"))[0]
         name = os.path.basename(page)
         return title or name, SOURCES[src][1] + page + ".html", common(text)
+    if src == "python":
+        title, text = rst_to_md(text.replace("`!", "`"))     # ":mod:`!json`" is just "json"
+        page = os.path.splitext(rel.replace("\\", "/"))[0]
+        return title or page, SOURCES[src][1] + page + ".html", common(text)
     meta, text = front_matter(text)
     if src == "mdn":
         text = clean_mdn(text)
@@ -232,8 +240,8 @@ def read_page(src: str, path: str, rel: str):
         ref = SOURCES[src][1] + os.path.splitext(os.path.basename(rel))[0]
     else:
         ref = SOURCES[src][1] + os.path.splitext(rel.replace("\\", "/"))[0]
-    if src == "sqlite":
-        ref += ".html"
+    if src in ("sqlite", "cpp"):
+        ref += ".html" if src == "sqlite" else ""
     title = meta.get("title") or os.path.splitext(os.path.basename(rel))[0].replace("-", " ")
     if meta.get("description"):
         text = meta["description"] + "\n\n" + text

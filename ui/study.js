@@ -9,10 +9,11 @@
   const DURATION = /(\d+(?:[.,]\d+)?)\s*(h|hr|hrs|hour|hours|m|min|mins|minute|minutes)\b/i;
   const AREAS = { javascript: ['JavaScript'], js: ['JavaScript'], typescript: ['TypeScript'], ts: ['TypeScript'],
     html: ['HTML'], css: ['CSS'], tailwind: ['Tailwind'], gdscript: ['GDScript'], godot: ['Godot', 'GDScript'],
-    sql: ['SQL'], sqlite: ['SQL'] };
+    sql: ['SQL'], sqlite: ['SQL'],
+    python: ['Python'], 'c++': ['C++'], cpp: ['C++'], 'c#': ['C#'], csharp: ['C#'], arduino: ['Arduino'] };
   const ALL_WORDS = /^(web|webdev|everything|all|coding|programming|frontend|front-end|it|stuff|things)$/i;
   const FILLER = /^(the|some|a|an|bit|more|about|me|my|your|of|and|on|in|with|next|up|again|hard|to|how)$/i;
-  const SUBJECTS = 'web (HTML, CSS, Tailwind, JavaScript, TypeScript), SQL and Godot (GDScript and the engine)';
+  const SUBJECTS = 'web (HTML, CSS, Tailwind, JavaScript, TypeScript), SQL, Python, C++, C#, Arduino and Godot (GDScript and the engine)';
   let token = null, timer = null;
 
   function parse(text) {
@@ -21,13 +22,13 @@
     const d = DURATION.exec(t);
     if (!d) return null;
     const minutes = parseFloat(d[1].replace(',', '.')) * (/^h/i.test(d[2]) ? 60 : 1);
-    const words = t.toLowerCase().match(/\b(javascript|js|typescript|ts|html|css|tailwind|gdscript|godot|sql|sqlite)\b/g) || [];
+    const words = t.toLowerCase().match(/(?<![\w+#])(javascript|js|typescript|ts|html|css|tailwind|gdscript|godot|sql|sqlite|python|c\+\+|cpp|c#|csharp|arduino)(?![\w+#])/g) || [];
     const focus = [...new Set(words.flatMap((w) => AREAS[w]))];       // none named ("web") = everything web
     if (focus.length && /\bweb\b/i.test(t)) {                        // "study web and sql"
       for (const a of ['HTML', 'CSS', 'Tailwind', 'JavaScript', 'TypeScript']) if (!focus.includes(a)) focus.push(a);
     }
     if (!focus.length) {
-      // "study python for 2 hours": a subject he has no docs or syllabus for. Say so, don't guess.
+      // "study rust for 2 hours": a subject he has no docs or syllabus for. Say so, don't guess.
       const subject = (/\b(?:study|studying|learn|learning|practice|practise|train)\s+(.+?)\s+for\b/i.exec(t)?.[1] || '')
         .split(/\s+/).filter((w) => w && !FILLER.test(w) && !ALL_WORDS.test(w));
       if (subject.length) return { minutes, unknown: subject.join(' ') };

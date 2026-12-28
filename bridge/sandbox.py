@@ -15,6 +15,8 @@ import subprocess
 import sys
 import time
 
+import macrun
+
 ROOT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sandbox")
 EXT = {"js": ".mjs", "javascript": ".mjs", "mjs": ".mjs", "cjs": ".cjs",
        "ts": ".ts", "typescript": ".ts", "mts": ".mts"}
@@ -122,6 +124,8 @@ def run_sql(code: str, timeout: float = 10.0) -> dict:
 def run(code: str, lang: str = "ts", timeout: float = 10.0) -> dict:
     if (lang or "").lower() in ("sql", "sqlite"):
         return run_sql(code, timeout)
+    if (lang or "").lower() in macrun.LANGS:
+        return macrun.run(code, lang, timeout)
     if (lang or "").lower() in ("gdscript", "gd"):
         return run_gdscript(code)
     ext = EXT.get((lang or "ts").lower())

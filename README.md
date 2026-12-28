@@ -228,6 +228,32 @@ in-memory database (`bridge/sqlrun.py`), which can't open or write files; ▶ Ru
 SQL code blocks too. It's SQLite's dialect, so other databases differ in places. With
 several subjects he takes turns between them, and the time is shared.
 
+**Sleep:** on a Mac the server stops it dozing off while he studies (`caffeinate`). Closing
+the lid still puts it to sleep, and the study timer keeps counting.
+
+**Python, C++, C#, Arduino:** "study python for 1 hour", "study c# and c++ for 2 hours". Their
+docs are in the library. On a Mac, Python and C++ lessons are run and checked, locked in by
+`sandbox-exec` (`bridge/macrun.py`): no network, nothing readable under `/Users`, nothing writable
+outside a temporary folder. On Windows they're untested notes. C# and Arduino are always notes:
+nothing here can run them.
+
+## Weekly timetable
+
+`schedule.json` says what he studies on which day, with which model. While Cygwah is running,
+he switches to that model and studies until the slot ends (it takes over the model, so chat and
+editor requests wait). Edit the file at any time; `"enabled": false` turns it off and ends a
+scheduled session. Subjects: web, html, css, tailwind, javascript, typescript, sql, python,
+c++, c#, arduino, godot, gdscript.
+
+- Cygwah must be running and the computer awake at that time. It doesn't start itself or wake
+  the computer. Started partway through a slot, he studies the rest of it.
+- To stop a scheduled session, set `"enabled": false`: it ends within a minute.
+- Reports are in `notebook/reports/`; the Terminal window shows progress.
+- **Publishing:** with `"publish": true`, each scheduled session is pushed to a branch such as
+  `study/web-sql-122826-1pm-4pm` with a pull request, its lessons under `study-notes/`
+  (`bridge/publish.py`). Needs the GitHub CLI (`gh`), signed in. **If the repository is
+  public, so are the notes.** Sessions you start from the chat aren't published.
+
 ## Godot
 
 - **Docs:** the Godot 4.8 docs (tutorials + class reference, 11,700 sections) are in
@@ -247,7 +273,7 @@ several subjects he takes turns between them, and the time is shared.
   locked box. Godot is found at `%LOCALAPPDATA%\Programs\Godot\Godot_v4.8-stable_win64_console.exe`
   (or set `CYGWAH_GODOT`).
 - In testing, 8 minutes of GDScript gave 6 lessons: 5 verified, 1 not.
-- Asking him to study a subject he has no docs for ("study python…") gets a reply
+- Asking him to study a subject he has no docs for ("study rust…") gets a reply
   listing what he can study, instead of silently studying something else.
 
 ## Using Cygwah from a phone or another PC at home
@@ -287,7 +313,7 @@ accept it. Then it asks for a password once: any user name, the password from
 - **Git in his projects:** after each round of file changes he makes a local commit in
   that project folder (author "Cygwah", never your name; a `.gitignore` is added for new
   repos). The card shows **📦 Saved as commit abc123 … Undo**. Undo makes a "revert"
-  commit, so nothing is lost. Nothing is ever pushed; a `git push` command always asks.
+  commit, so nothing is lost. Nothing in his workspace is ever pushed; a `git push` command always asks.
 - **Dialogue for your voice-tools projects:** ask for lines ("write 4 lines where Tony
   apologizes to Grandpa") and he answers with a 🎙 card listing them. **Apply** adds them
   to `C:\cybta\voice-tools\projects\<project>.json` (characters must exist; numbering
@@ -337,6 +363,8 @@ environment and its Whisper weights.
 | `bridge/network.py` | Home-network access: allowed MACs, password, lockout |
 | `bridge/sandbox.py` | Runs JS/TS snippets locked into a temporary folder |
 | `bridge/sqlrun.py` | Runs SQL on an empty in-memory database |
+| `bridge/macrun.py` | Runs Python and C++ in a macOS sandbox |
+| `bridge/schedule.py` / `schedule.json` | The weekly study timetable |
 | `bridge/study.py` | Study mode: the lesson loop, time limit, report |
 | `bridge/notebook.py` | The notebook: lessons, mistakes, progress, its search index |
 | `ui/runner.js` | ▶ Run / 👁 Preview, and the self-check after replies |
@@ -429,7 +457,8 @@ can check, edit or delete, and searched alongside the docs (see Study mode above
 - KoboldCpp: AGPL-3.0. Qwen3 models: Apache 2.0 (abliterated versions by huihui-ai).
 - MDN Web Docs: prose CC-BY-SA 2.5, code samples CC0.
 - TypeScript documentation: CC-BY-4.0.
-- SQLite documentation: public domain.
+- SQLite documentation: public domain. Python: PSF licence. C# (dotnet/docs): CC-BY-4.0.
+- cppreference.com and the Arduino reference: CC-BY-SA 3.0.
 - Tailwind CSS docs: no licence published. Kept for personal use only, and
   ignored by git so they aren't republished.
 - pypdf: BSD-3-Clause. Whisper (OpenAI): MIT.

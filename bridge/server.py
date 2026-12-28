@@ -527,6 +527,8 @@ if __name__ == "__main__":
     import atexit
     import tls
     notebook.rebuild_index()                # picks up lessons added or edited by hand
+    import schedule
+    schedule.start()                        # the weekly timetable in schedule.json
     atexit.register(actions.stop_all)       # dev servers Cygwah started stop with the ears
     print(f"Actions workspace: {actions.WORKSPACE}")
     # This PC: plain http on 127.0.0.1. The home network (only when config.json turns it on):

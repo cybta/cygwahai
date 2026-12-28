@@ -9,6 +9,9 @@
 // generate, Actions.
 (function () {
   const RUNNABLE = new Set(['js', 'javascript', 'mjs', 'ts', 'typescript', 'gdscript', 'gd', 'sql', 'sqlite']);
+  // Python and C++ run on a Mac only (bridge/macrun.py): ▶ Run, but no self-check.
+  const MAC_ONLY = new Set(['python', 'py', 'cpp', 'c++']);
+  if (/Mac/.test(navigator.platform)) MAC_ONLY.forEach((l) => RUNNABLE.add(l));
   const GD = new Set(['gdscript', 'gd']);
   const SQL = new Set(['sql', 'sqlite']);
   // SQL is self-checked only if it makes its own tables (it runs on an empty database).
@@ -119,7 +122,7 @@
     const todo = blocks(msg).map((b, i) => ({ ...b, i }))
       .filter((b) => GD.has(b.lang) ? STANDALONE_GD.test(b.code)
         : SQL.has(b.lang) ? STANDALONE_SQL.test(b.code)
-        : RUNNABLE.has(b.lang) && !NEEDS_BROWSER.test(b.code) && b.code.trim().length > 30)
+        : RUNNABLE.has(b.lang) && !MAC_ONLY.has(b.lang) && !NEEDS_BROWSER.test(b.code) && b.code.trim().length > 30)
       .slice(0, 3);
     if (!todo.length || !(await key())) return;
     const failed = [];

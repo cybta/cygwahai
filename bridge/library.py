@@ -21,6 +21,10 @@ work works working help thing things something difference differences between co
 MAIN_HEADINGS = {"", "description", "syntax", "overview", "introduction", "basic usage", "examples"}
 
 PREFER = [
+    (re.compile(r"\barduino\b|digitalwrite|analogread|pinmode", re.I), "Arduino"),
+    (re.compile(r"\bc#|\bcsharp\b|\blinq\b", re.I), "C#"),
+    (re.compile(r"\bc\+\+|\bcpp\b|std::", re.I), "C++"),
+    (re.compile(r"\bpython\b", re.I), "Python"),
     (re.compile(r"\bsql(ite)?\b|\bselect\b.+\bfrom\b|\b(inner|left) join\b|\bgroup by\b", re.I), "SQLite"),
     (re.compile(r"\bgodot|\bgdscript|\bgd\b|characterbody|\bnode2d\b|\bnode3d\b|_physics_process|_ready\b|@onready|@export", re.I), "Godot"),
     (re.compile(r"\btailwind|\btw\b", re.I), "Tailwind"),
@@ -45,7 +49,7 @@ def _terms(q: str) -> list[str]:
     return out[:14]
 
 
-def search(q: str, max_chars: int = 4000, k: int = 4, notebook_too: bool = True) -> list[dict]:
+def search(q: str, max_chars: int = 4000, k: int = 4, notebook_too: bool = True, source: str | None = None) -> list[dict]:
     terms = _terms(q)
     if not terms or not ready():
         return []
@@ -54,7 +58,7 @@ def search(q: str, max_chars: int = 4000, k: int = 4, notebook_too: bool = True)
     with sqlite3.connect(f"file:{DB}?mode=ro", uri=True) as db:
         rows = db.execute(
             "SELECT title, heading, body, source, ref, bm25(docs, 8.0, 4.0, 1.0) FROM docs "
-            "WHERE docs MATCH ? ORDER BY 6 LIMIT 80", (match,)).fetchall()
+            "WHERE docs MATCH ? AND (? IS NULL OR source = ?) ORDER BY 6 LIMIT 80", (match, source, source)).fetchall()
     lesson = None
     if notebook_too:
         # His own verified lessons (study mode). Their scores come from a much smaller index,

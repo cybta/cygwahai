@@ -14,6 +14,7 @@ import json
 import os
 import re
 import sqlite3
+import sys
 import threading
 import time
 
@@ -28,6 +29,8 @@ SYLLABUS = os.path.join(NB, "syllabus.json")
 _lock = threading.Lock()
 
 TESTED_AREAS = {"JavaScript", "TypeScript", "GDScript", "SQL"}   # code he can prove by running it (sandbox.py)
+if sys.platform == "darwin":                                     # macrun.py needs macOS
+    TESTED_AREAS |= {"Python", "C++"}
 
 DEFAULT_SYLLABUS = {
     "JavaScript": ["let, const and block scope", "arrow functions and this", "closures", "array map, filter and reduce",
@@ -55,6 +58,23 @@ DEFAULT_SYLLABUS = {
             "INSERT, UPDATE and DELETE", "upsert with ON CONFLICT", "primary keys and foreign keys",
             "constraints CHECK, UNIQUE and NOT NULL", "indexes and EXPLAIN QUERY PLAN", "transactions", "views",
             "triggers", "NULL handling with COALESCE", "CASE expressions", "date and time functions"],
+    "Python": ["list, dict and set comprehensions", "f-strings and string methods", "functions, *args and **kwargs",
+               "lambdas, map, filter and sorted", "classes and dataclasses", "inheritance and dunder methods",
+               "iterators and generators", "decorators", "context managers with with", "exceptions",
+               "collections Counter, defaultdict and deque", "itertools", "type hints", "enum", "json module",
+               "regular expressions with re", "datetime", "asyncio"],
+    "C++": ["variables, auto and references", "std::vector and range-for", "std::string", "std::map and std::unordered_map",
+            "functions and overloading", "classes, constructors and destructors", "RAII and smart pointers",
+            "move semantics", "const correctness", "templates", "lambdas", "STL algorithms", "std::optional",
+            "exceptions", "virtual functions and polymorphism", "operator overloading", "enum class"],
+    "C#": ["types, var and nullable reference types", "classes, records and structs", "properties",
+           "interfaces", "generics", "collections List and Dictionary", "LINQ", "async and await", "exceptions",
+           "delegates and events", "lambda expressions", "pattern matching and switch expressions",
+           "using and IDisposable", "string interpolation"],
+    "Arduino": ["setup and loop", "pinMode, digitalWrite and digitalRead", "analogRead and analogWrite (PWM)",
+                "timing with millis instead of delay", "Serial communication", "buttons and debouncing",
+                "interrupts", "tone and buzzers", "map and constrain", "the Servo library", "I2C with Wire", "SPI",
+                "EEPROM", "data types and memory limits"],
     # GDScript: the language, verified by running it in Godot 4.8 (headless).
     "GDScript": ["typed variables and type inference", "arrays and typed arrays", "dictionaries",
                  "functions, default arguments and return types", "match statements", "enums",

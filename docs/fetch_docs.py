@@ -10,6 +10,10 @@ Sources (only the documentation folders are kept, as Markdown):
     them: keep this copy for your own use only, don't share it.
   - Godot docs 4.8 (godotengine/godot-docs): tutorials and the class reference. CC-BY 3.0.
   - SQLite (sqlite.org): the SQL language pages. Public domain.
+  - Python 3.13 (python/cpython): tutorial, language and library reference, how-tos. PSF licence.
+  - C# (dotnet/docs). CC-BY-4.0.
+  - C++ (cppreference.com, offline copy by PeterFeicht/cppreference-doc). CC-BY-SA 3.0.
+  - Arduino language reference (arduino/reference-en). CC-BY-SA 3.0.
 Everything goes to docs/raw/. Running it again replaces that folder.
 """
 import io
@@ -23,6 +27,7 @@ import time
 import urllib.request
 import zipfile
 from concurrent.futures import ThreadPoolExecutor
+from html import unescape
 from html.parser import HTMLParser
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -195,7 +200,97 @@ def fetch_sqlite() -> int:
     return n
 
 
+def fetch_tar(url: str, mode: str, keep, name: str, convert=None) -> int:
+    """Streams a tarball; keep(path without its top folder) gives the file's place in docs/raw/<name>, or None."""
+    n = 0
+    with get(url) as resp, tarfile.open(fileobj=resp, mode=mode) as tar:
+        for m in tar:
+            rel = m.name.split("/", 1)[-1]
+            place = keep(rel) if m.isfile() else None
+            if not place:
+                continue
+            text = tar.extractfile(m).read().decode("utf-8", "replace")
+            dest = os.path.join(RAW, name, *place.split("/"))
+            os.makedirs(os.path.dirname(dest), exist_ok=True)
+            with open(dest, "w", encoding="utf-8") as f:
+                f.write(convert(text) if convert else text)
+            n += 1
+    return n
+
+
+def fetch_python() -> int:
+    return fetch_tar("https://codeload.github.com/python/cpython/tar.gz/refs/heads/3.13", "r|gz",
+                     lambda r: r[4:] if r.endswith(".rst") and r.startswith(("Doc/tutorial/", "Doc/library/", "Doc/howto/", "Doc/reference/")) else None,
+                     "python")
+
+
+def _cpp_page(html: str) -> str:
+    title = re.search(r"<title>(.*?)</title>", html, re.S)
+    title = unescape(title.group(1).split(" - cppreference")[0].strip()) if title else "C++"
+    body = html.split('id="mw-content-text"', 1)[-1].split(">", 1)[-1].split('<div class="printfooter"', 1)[0]
+    body = re.sub(r'<table class="t-nv-begin".*?</table>', "", body, flags=re.S)      # the navigation box
+    md = _Markdown()
+    md.feed(body)
+    text = re.sub(r"(?m)^[ \t\xa0]+$", "", "".join(md.out))
+    return f"---\ntitle: C++ {title}\n---\n" + re.sub(r"\n{3,}", "\n\n", text)
+
+
+def fetch_cpp() -> int:
+    url = "https://github.com/PeterFeicht/cppreference-doc/releases/download/v20250209/html-book-20250209.tar.xz"
+
+    def keep(r):
+        at = r.find("en/cpp/")
+        return r[at + 7:-5] + ".md" if at >= 0 and r.endswith(".html") else None
+    return fetch_tar(url, "r|xz", keep, "cpp", _cpp_page)
+
+
+def _adoc(text: str) -> str:
+    title = re.search(r"(?m)^title:\s*(.+)$", text)
+    title = title.group(1).strip() if title else "Arduino"
+    text = re.sub(r"\A---\n.*?\n---\n", "", text, flags=re.S)
+    out, code = [], False
+    for line in text.splitlines():
+        if re.match(r"^-{4,}\s*$", line):
+            out.append("```" if code else "```cpp")
+            code = not code
+        elif code:
+            out.append(line)
+        elif re.match(r"^(//|:|\[|ifndef|endif|'{3}|--$)", line.strip()):
+            continue
+        else:
+            line = re.sub(r"^=+\s+", "## ", line)
+            out.append(re.sub(r"(?:link:)?\S+\[([^\]]*)\]", r"\1", line).replace("+", "") if "[" in line else line)
+    return f"---\ntitle: Arduino {title}\n---\n" + "\n".join(out)
+
+
+def fetch_arduino() -> int:
+    return fetch_tar("https://codeload.github.com/arduino/reference-en/tar.gz/refs/heads/master", "r|gz",
+                     lambda r: r[9:-5] + ".md" if r.startswith("Language/") and r.endswith(".adoc") else None,
+                     "arduino", _adoc)
+
+
+def fetch_csharp() -> int:
+    """The C# pages only (the dotnet/docs repository as a whole is huge)."""
+    skip = ("whats-new/", "specification/", "roslyn-sdk/", "misc/", "includes/", "snippets/")
+    files = [f for f in tree("dotnet/docs", "main", "docs/csharp")
+             if f.endswith(".md") and not any(s in f for s in skip)]
+
+    def one(f):
+        dest = os.path.join(RAW, "csharp", *f.split("/")[2:])
+        os.makedirs(os.path.dirname(dest), exist_ok=True)
+        with get("https://raw.githubusercontent.com/dotnet/docs/main/" + urllib.request.quote(f)) as r, open(dest, "wb") as fh:
+            fh.write(r.read())
+
+    with ThreadPoolExecutor(8) as ex:
+        list(ex.map(one, files))
+    return len(files)
+
+
 SOURCES = {
+    "python": fetch_python,
+    "csharp": fetch_csharp,
+    "cpp": fetch_cpp,
+    "arduino": fetch_arduino,
     "sqlite": fetch_sqlite,
     "typescript": lambda: fetch_files("microsoft/TypeScript-Website", "v2", "packages/documentation/copy/en", (".md",), "typescript"),
     "tailwind": lambda: fetch_files("tailwindlabs/tailwindcss.com", "main", "src/docs", (".mdx",), "tailwind"),
